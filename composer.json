@@ -1,0 +1,48 @@
+{
+    "name": "nowo-tech/split-kit-bundle",
+    "description": "Group expense ledger for Symfony: equal/exact/percentage/shares splits in integer minor units, balances, minimum suggested transfers and capped settlements over opaque host ids. FrankenPHP worker safe.",
+    "type": "symfony-bundle",
+    "license": "MIT",
+    "keywords": [
+        "ddd",
+        "expenses",
+        "frankenphp",
+        "ledger",
+        "nowo",
+        "php",
+        "settlement",
+        "split-bill",
+        "symfony",
+        "symfony-bundle"
+    ],
+    "homepage": "https://github.com/nowo-tech/SplitKitBundle",
+    "support": {
+        "issues": "https://github.com/nowo-tech/SplitKitBundle/issues",
+        "source": "https://github.com/nowo-tech/SplitKitBundle",
+        "docs": "https://github.com/nowo-tech/SplitKitBundle/tree/main/docs",
+        "changelog": "https://github.com/nowo-tech/SplitKitBundle/blob/main/docs/CHANGELOG.md"
+    },
+    "authors": [
+        {
+            "name": "Héctor Franco Aceituno",
+            "email": "hectorfranco@nowo.tech",
+            "homepage": "https://github.com/HecFranco",
+            "role": "Developer"
+        },
+        {
+            "name": "Nowo.tech",
+            "homepage": "https://nowo.tech"
+        }
+    ],
+    "require": {
+        "php": ">=8.2 <8.7",
+        "symfony/framework-bundle": "^7.4 || ^8.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Nowo\\SplitKitBundle\\": "src/"
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
