@@ -1,0 +1,33 @@
+# NowoSplitKitBundle translations (pt): error messages (static; parameters are amounts, rule and field names).
+split_kit:
+  error:
+    ledger_not_found: O livro não existe ou não está visível.
+    unknown_member: Um membro não está neste livro ou não está ativo (%role%).
+    amount_out_of_range: O valor deve ser um número inteiro de unidades menores entre 1 e %maxMinor%.
+    stale_revision: Alguém alterou esta despesa entretanto (agora revisão %currentRevision%); recarregue-a e tente novamente.
+    already_voided: Já estava anulado.
+    settlement_exceeds_pending: A liquidação excede o que está pendente entre estes dois membros (no máximo %pendingMinor% unidades menores).
+    idempotency_key_reused: Esta chave de idempotência já foi usada para outro pedido.
+    ledger_locked: O livro está bloqueado; não são aceites alterações.
+    currency_change_refused: A moeda não pode mudar quando o livro já tem despesas ou liquidações.
+    member_has_balance: O membro ainda tem um saldo de %netMinor% unidades menores; liquide-o primeiro.
+    same_party: Quem paga e quem recebe têm de ser membros diferentes.
+    ledger_invariant_broken: Os saldos do livro não batem certo; execute o comando de verificação.
+    invalid_value: Um valor não é válido (%field%).
+    ledger_full: O livro já tem o número máximo de membros (%maxMembers%).
+    fact_not_found: O elemento %kind% não existe neste livro.
+    idempotency_key_required: Esta operação precisa de uma chave de idempotência.
+    access_denied: Acesso negado.
+    conflict_retry: A base de dados recusou a escrita devido a um conflito de bloqueio; nada foi escrito. Tente mais tarde.
+    conflict_partial: A base de dados recusou a escrita devido a um conflito de bloqueio; parte do processo foi feita. Execute-o novamente para continuar.
+    invalid_split:
+      no_participants: Escolha pelo menos um participante.
+      duplicate_participant: Um participante aparece duas vezes.
+      exact_sum_mismatch: Os valores exatos têm de somar o total.
+      percent_sum_not_10000: As percentagens têm de somar 100 %.
+      zero_total_weight: As partes têm de somar mais de zero.
+      negative_value: Os valores não podem ser negativos.
+      value_not_allowed: Este modo de divisão não aceita valores por participante.
+      value_missing: Cada participante precisa de um valor neste modo de divisão.
+      value_out_of_range: Um valor está fora do intervalo.
+      too_many_participants: Demasiados participantes.

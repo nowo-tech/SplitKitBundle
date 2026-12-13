@@ -1,0 +1,31 @@
+---
+description: Global rules for Symfony bundle repository
+alwaysApply: true
+---
+
+Assume this repository is a reusable Symfony bundle: **SplitKitBundle** (`nowo-tech/split-kit-bundle`).
+Group expense ledger for Symfony: integer minor units, equal / exact / basis-point / shares splits with largest-remainder rounding, materialised balances, deterministic minimum suggested transfers, capped and idempotent settlements, auditable corrections and voids, a ledger row lock, GDPR erasure by pseudonym, access checks (SPLIT_*) and audit. 0.1 = core + storage + access port + console + demo; UiKit pages and JSON API in 0.2.
+
+Key rules of this repository:
+- `docs/CONTRACT.md` (contract v1.0 with its answers and the 0.1.0 deviations) is the design source of truth; `docs/ROADMAP.md` says which slice builds what.
+- Standard Symfony host by default, DDD / hexagonal host opt-in: public ports are interfaces + value objects, no
+  Doctrine / Symfony / HTTP / Console types in them (Deptrac: Domain, Application, Infrastructure, UI,
+  DependencyInjection, Bridge, Testing); the bundle writes its seven tables through DBAL write units and never
+  persists, flushes, clears or resets any EntityManager; events after commit, carrying ids.
+- Money is `int` minor units only (no float); every write locks the ledger row first (`SELECT … FOR UPDATE`), uses
+  locking reads, re-checks access inside the unit and checks Σ net = 0 before commit; messages and logs are static
+  (never a label, note or reason).
+- FrankenPHP worker mode with the kernel kept alive and NOT reset: no request / user / ledger data in service
+  properties or statics; no memo.
+- Refs and keys compare exactly: binary NO PAD on MySQL / MariaDB, PHP `===`, no trimming or normalisation.
+- Never commit anything that looks like a credential (GitGuardian), not even in tests or demos.
+- Keep `specs/001-baseline/code-inventory.md` and the docs in sync with `src/`; 100% coverage (`make test-coverage-100`).
+
+Prefer:
+- minimal, local changes
+- starting with files already open or explicitly mentioned
+- the smallest viable patch first
+- preserving backward compatibility unless explicitly requested otherwise
+
+Do not scan the whole repository unless explicitly required.
+Do not read vendor, cache, generated, build, coverage, lock, or binary files unless strictly needed for the task (for example dependency/release sync).

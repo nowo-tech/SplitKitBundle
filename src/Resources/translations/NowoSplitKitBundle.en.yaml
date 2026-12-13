@@ -1,0 +1,33 @@
+# NowoSplitKitBundle translations (en): error messages (static; parameters are amounts, rule and field names).
+split_kit:
+  error:
+    ledger_not_found: The ledger does not exist or is not visible.
+    unknown_member: A member is not in this ledger or is not active (%role%).
+    amount_out_of_range: The amount must be a whole number of minor units between 1 and %maxMinor%.
+    stale_revision: Someone changed this expense meanwhile (now revision %currentRevision%); reload it and try again.
+    already_voided: This was already voided.
+    settlement_exceeds_pending: The settlement is larger than what is pending between these two members (at most %pendingMinor% minor units).
+    idempotency_key_reused: This idempotency key was already used for a different request.
+    ledger_locked: The ledger is locked; no changes are accepted.
+    currency_change_refused: The currency cannot change once the ledger has expenses or settlements.
+    member_has_balance: The member still has a balance of %netMinor% minor units; settle it first.
+    same_party: Payer and receiver must be different members.
+    ledger_invariant_broken: The ledger balances do not add up; run the verify command.
+    invalid_value: A value is invalid (%field%).
+    ledger_full: The ledger already has the maximum number of members (%maxMembers%).
+    fact_not_found: The %kind% does not exist in this ledger.
+    idempotency_key_required: This operation needs an idempotency key.
+    access_denied: Access denied.
+    conflict_retry: The database kept refusing the write because of a lock conflict; nothing was written. Retry later.
+    conflict_partial: The database kept refusing the write because of a lock conflict; part of the run was done. Run it again to resume.
+    invalid_split:
+      no_participants: Choose at least one participant.
+      duplicate_participant: A participant appears twice.
+      exact_sum_mismatch: The exact amounts must add up to the total.
+      percent_sum_not_10000: The percentages must add up to 100 %.
+      zero_total_weight: The shares must add up to more than zero.
+      negative_value: Values cannot be negative.
+      value_not_allowed: This split mode takes no per-participant values.
+      value_missing: Every participant needs a value in this split mode.
+      value_out_of_range: A value is out of range.
+      too_many_participants: Too many participants.

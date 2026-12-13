@@ -1,0 +1,33 @@
+# NowoSplitKitBundle translations (eu): error messages (static; parameters are amounts, rule and field names).
+split_kit:
+  error:
+    ledger_not_found: Liburua ez dago edo ez da ikusgai.
+    unknown_member: Kide bat ez dago liburu honetan edo ez dago aktibo (%role%).
+    amount_out_of_range: Zenbatekoak unitate txikien zenbaki osoa izan behar du, 1 eta %maxMinor% artean.
+    stale_revision: Norbaitek gastu hau aldatu du bitartean (orain %currentRevision%. berrikuspena); kargatu berriro eta saiatu berriro.
+    already_voided: Dagoeneko baliogabetuta zegoen.
+    settlement_exceeds_pending: Likidazioa bi kide hauen arteko zain dagoena baino handiagoa da (gehienez %pendingMinor% unitate txiki).
+    idempotency_key_reused: Idenpotentzia-gako hau beste eskaera baterako erabili da jada.
+    ledger_locked: Liburua blokeatuta dago; ez da aldaketarik onartzen.
+    currency_change_refused: Txanpona ezin da aldatu liburuak gastuak edo likidazioak dituenean.
+    member_has_balance: Kideak oraindik %netMinor% unitate txikiko saldoa du; likidatu lehenik.
+    same_party: Ordaintzailea eta jasotzailea kide desberdinak izan behar dira.
+    ledger_invariant_broken: Liburuko saldoak ez datoz bat; exekutatu egiaztatze-komandoa.
+    invalid_value: Balio bat ez da baliozkoa (%field%).
+    ledger_full: Liburuak kide kopuru maximoa du jada (%maxMembers%).
+    fact_not_found: '%kind% elementua ez dago liburu honetan.'
+    idempotency_key_required: Eragiketa honek idenpotentzia-gako bat behar du.
+    access_denied: Sarbidea ukatuta.
+    conflict_retry: Datu-baseak idazketa baztertu du blokeo-gatazka baten ondorioz; ez da ezer idatzi. Saiatu berriro geroago.
+    conflict_partial: Datu-baseak idazketa baztertu du blokeo-gatazka baten ondorioz; prozesuaren zati bat egin da. Exekutatu berriro jarraitzeko.
+    invalid_split:
+      no_participants: Aukeratu gutxienez parte-hartzaile bat.
+      duplicate_participant: Parte-hartzaile bat bi aldiz agertzen da.
+      exact_sum_mismatch: Zenbateko zehatzen batura guztizkoa izan behar da.
+      percent_sum_not_10000: Ehunekoen batura 100 % izan behar da.
+      zero_total_weight: Zatien batura zero baino handiagoa izan behar da.
+      negative_value: Balioak ezin dira negatiboak izan.
+      value_not_allowed: Banaketa modu honek ez du parte-hartzaileko baliorik onartzen.
+      value_missing: Parte-hartzaile bakoitzak balio bat behar du banaketa modu honetan.
+      value_out_of_range: Balio bat tartetik kanpo dago.
+      too_many_participants: Parte-hartzaile gehiegi.

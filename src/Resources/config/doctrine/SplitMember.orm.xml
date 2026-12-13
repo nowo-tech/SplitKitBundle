@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Read-only mapping of <prefix>split_member (XML twin of the attribute mapping; written through DBAL only). -->
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+    <entity name="Nowo\SplitKitBundle\Infrastructure\Doctrine\Entity\SplitMember" table="split_member" read-only="true">
+        <indexes>
+            <index name="split_member_by_ref" columns="member_ref"/>
+        </indexes>
+        <unique-constraints>
+            <unique-constraint name="split_member_ref" columns="ledger_id,member_ref"/>
+        </unique-constraints>
+        <id name="id" type="string" column="id" length="36">
+            <options>
+                <option name="fixed">true</option>
+            </options>
+        </id>
+        <field name="memberRef" type="string" column="member_ref" length="128"/>
+        <field name="label" type="string" column="label" length="120" nullable="true"/>
+        <field name="status" type="string" column="status" length="16"/>
+        <field name="netMinor" type="bigint" column="net_minor"/>
+        <field name="joinedAt" type="datetime_immutable" column="joined_at"/>
+        <field name="leftAt" type="datetime_immutable" column="left_at" nullable="true"/>
+        <field name="erasedAt" type="datetime_immutable" column="erased_at" nullable="true"/>
+        <many-to-one field="ledger" target-entity="Nowo\SplitKitBundle\Infrastructure\Doctrine\Entity\SplitLedger">
+            <join-column name="ledger_id" referenced-column-name="id" nullable="false"/>
+        </many-to-one>
+    </entity>
+</doctrine-mapping>

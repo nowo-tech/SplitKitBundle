@@ -1,0 +1,18 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ status == 404 ? 'Not found' : 'Access denied' }}{% endblock %}
+
+{% block nowo_ui_page_header %}
+    {{ include(nowo_ui_partial('page_header'), {
+        title: status == 404 ? 'Ledger not found' : 'Access denied',
+        intro: 'The bundle answers with HTTP ' ~ status ~ '. Sign in as a member (alice, bob or carol) or as admin (ledger manager).',
+    }) }}
+{% endblock %}
+
+{% block body %}
+    {% embed '@NowoUiKit/demo_platform/_section.html.twig' with {title: 'Refused by Split Kit', kind: 'content', testid: 'demo-denied', message: message, status: status} %}
+        {% block section_body %}
+            <p data-testid="demo-denied-message" data-status="{{ status }}">{{ message }}</p>
+        {% endblock %}
+    {% endembed %}
+{% endblock %}

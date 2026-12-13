@@ -1,0 +1,38 @@
+# Demo only: five in-memory users (password "demo", plaintext) and the form login of the demo.
+# alice, bob and carol are the members of the ledger "weekend-trip" (their user identifier is their member ref);
+# dave is authenticated but not a member (the bundle answers 404); admin holds ROLE_ADMIN, a manager role of the ledger.
+security:
+    password_hashers:
+        Symfony\Component\Security\Core\User\InMemoryUser: plaintext
+    providers:
+        demo_users:
+            memory:
+                users:
+                    alice: { password: demo, roles: [ROLE_USER] }
+                    bob:   { password: demo, roles: [ROLE_USER] }
+                    carol: { password: demo, roles: [ROLE_USER] }
+                    dave:  { password: demo, roles: [ROLE_USER] }
+                    admin: { password: demo, roles: [ROLE_USER, ROLE_ADMIN] }
+    firewalls:
+        dev:
+            pattern: ^/(_(profiler|wdt)|css|images|js|bundles)/
+            security: false
+        main:
+            lazy: true
+            provider: demo_users
+            form_login:
+                login_path: demo_login
+                check_path: demo_login
+                default_target_path: demo_home
+                enable_csrf: true
+            logout:
+                path: demo_logout
+                target: demo_login
+    access_control:
+        - { path: '^/login$', roles: PUBLIC_ACCESS }
+        - { path: '^/', roles: ROLE_USER }
+
+when@test:
+    security:
+        password_hashers:
+            Symfony\Component\Security\Core\User\InMemoryUser: plaintext

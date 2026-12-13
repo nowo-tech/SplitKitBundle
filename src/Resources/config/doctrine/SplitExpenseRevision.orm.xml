@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Read-only mapping of <prefix>split_expense_revision (XML twin of the attribute mapping; written through DBAL only). -->
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+    <entity name="Nowo\SplitKitBundle\Infrastructure\Doctrine\Entity\SplitExpenseRevision" table="split_expense_revision" read-only="true">
+        <id name="expense" association-key="true"/>
+        <id name="revision" type="integer" column="revision"/>
+        <field name="totalMinor" type="bigint" column="total_minor"/>
+        <field name="mode" type="string" column="mode" length="16"/>
+        <field name="label" type="string" column="label" length="200" nullable="true"/>
+        <field name="occurredOn" type="date_immutable" column="occurred_on" nullable="true"/>
+        <field name="externalRef" type="string" column="external_ref" length="190" nullable="true"/>
+        <field name="author" type="string" column="author" length="128"/>
+        <field name="createdAt" type="datetime_immutable" column="created_at"/>
+        <field name="reason" type="string" column="reason" length="200" nullable="true"/>
+        <many-to-one field="expense" target-entity="Nowo\SplitKitBundle\Infrastructure\Doctrine\Entity\SplitExpense">
+            <join-column name="expense_id" referenced-column-name="id" nullable="false"/>
+        </many-to-one>
+        <many-to-one field="payer" target-entity="Nowo\SplitKitBundle\Infrastructure\Doctrine\Entity\SplitMember">
+            <join-column name="payer_member_id" referenced-column-name="id" nullable="false"/>
+        </many-to-one>
+    </entity>
+</doctrine-mapping>

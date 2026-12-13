@@ -1,0 +1,33 @@
+# NowoSplitKitBundle translations (de): error messages (static; parameters are amounts, rule and field names).
+split_kit:
+  error:
+    ledger_not_found: Das Kassenbuch existiert nicht oder ist nicht sichtbar.
+    unknown_member: Ein Mitglied ist nicht in diesem Kassenbuch oder nicht aktiv (%role%).
+    amount_out_of_range: Der Betrag muss eine ganze Zahl von Untereinheiten zwischen 1 und %maxMinor% sein.
+    stale_revision: Jemand hat diese Ausgabe inzwischen geändert (jetzt Revision %currentRevision%); neu laden und erneut versuchen.
+    already_voided: Bereits storniert.
+    settlement_exceeds_pending: Die Ausgleichszahlung übersteigt den offenen Betrag zwischen diesen beiden Mitgliedern (höchstens %pendingMinor% Untereinheiten).
+    idempotency_key_reused: Dieser Idempotenzschlüssel wurde bereits für eine andere Anfrage verwendet.
+    ledger_locked: Das Kassenbuch ist gesperrt; Änderungen werden nicht angenommen.
+    currency_change_refused: Die Währung kann nicht mehr geändert werden, sobald das Kassenbuch Ausgaben oder Ausgleichszahlungen hat.
+    member_has_balance: Das Mitglied hat noch einen Saldo von %netMinor% Untereinheiten; zuerst ausgleichen.
+    same_party: Zahler und Empfänger müssen verschiedene Mitglieder sein.
+    ledger_invariant_broken: Die Salden des Kassenbuchs gehen nicht auf; den Prüfbefehl ausführen.
+    invalid_value: Ein Wert ist ungültig (%field%).
+    ledger_full: Das Kassenbuch hat bereits die maximale Anzahl an Mitgliedern (%maxMembers%).
+    fact_not_found: Das Element %kind% existiert in diesem Kassenbuch nicht.
+    idempotency_key_required: Dieser Vorgang braucht einen Idempotenzschlüssel.
+    access_denied: Zugriff verweigert.
+    conflict_retry: Die Datenbank hat das Schreiben wegen eines Sperrkonflikts abgelehnt; nichts wurde geschrieben. Später erneut versuchen.
+    conflict_partial: Die Datenbank hat das Schreiben wegen eines Sperrkonflikts abgelehnt; ein Teil wurde erledigt. Erneut ausführen, um fortzufahren.
+    invalid_split:
+      no_participants: Mindestens einen Teilnehmer wählen.
+      duplicate_participant: Ein Teilnehmer kommt doppelt vor.
+      exact_sum_mismatch: Die genauen Beträge müssen die Summe ergeben.
+      percent_sum_not_10000: Die Prozentsätze müssen 100 % ergeben.
+      zero_total_weight: Die Anteile müssen mehr als null ergeben.
+      negative_value: Werte dürfen nicht negativ sein.
+      value_not_allowed: Dieser Aufteilungsmodus nimmt keine Werte pro Teilnehmer an.
+      value_missing: Jeder Teilnehmer braucht in diesem Aufteilungsmodus einen Wert.
+      value_out_of_range: Ein Wert liegt außerhalb des Bereichs.
+      too_many_participants: Zu viele Teilnehmer.

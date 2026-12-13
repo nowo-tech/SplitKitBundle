@@ -1,0 +1,7 @@
+# Demo configuration: the defaults of the bundle (EUR ledgers, equal / exact / percentage / shares splits, settlements
+# capped at the pending amount of the pair, an idempotency key required for settlements) plus one manager role.
+# ROLE_ADMIN is a ledger manager: it sees every ledger and may act without being a member (the bundle default is
+# "nobody", Q-SPL-4). Members (alice, bob, carol) see and write their own ledger only; dave is a user without a ledger.
+nowo_split_kit:
+    security:
+        manager_roles: ['ROLE_ADMIN']
