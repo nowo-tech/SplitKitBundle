@@ -51,6 +51,61 @@ class QueriesAndMaintenanceTest extends TestCase
     }
 
     #[Test]
+    public function oneSettlementAndTheLaterSettlementFlagsOfExpenses(): void
+    {
+        $h      = $this->harness();
+        $ref    = $h->trip();
+        $before = $h->expense($ref, 'alice', 300, 'alice', 'bob', 'carol');
+        $fresh  = $h->queries->expense($ref, new ExpenseId($before->id), Harness::as('bob'));
+        self::assertFalse($fresh->hasLaterSettlement);
+        self::assertFalse($fresh->reasonRequired);
+        self::assertGreaterThan(0, $fresh->ledgerRevision);
+
+        $settled = $h->settle($ref, 'bob', 'alice', 100);
+        $after   = $h->expense($ref, 'bob', 60, 'alice', 'bob', 'carol');
+
+        $view = $h->queries->settlement($ref, new SettlementId($settled->id), Harness::as('carol'));
+        self::assertSame($settled->id, $view->id);
+        self::assertSame(['bob', 'alice', 100], [$view->fromRef, $view->toRef, $view->amountMinor]);
+        self::assertSame($settled->revision, $view->ledgerRevision);
+        self::assertSame($view->id, $h->queries->settlements($ref, null, 10, Harness::as('carol'))->items[0]->id);
+
+        $old = $h->queries->expense($ref, new ExpenseId($before->id), Harness::as('bob'));
+        self::assertTrue($old->hasLaterSettlement);
+        self::assertTrue($old->reasonRequired);
+        self::assertSame($fresh->ledgerRevision, $old->ledgerRevision);
+        $page = $h->queries->expenses($ref, null, 10, Harness::as('bob'))->items;
+        self::assertSame([$after->id => false, $before->id => true], [$page[0]->id => $page[0]->hasLaterSettlement, $page[1]->id => $page[1]->hasLaterSettlement]);
+        self::assertTrue($h->queries->history($ref, new ExpenseId($before->id), Harness::as('bob'))->expense->hasLaterSettlement);
+
+        // Without `audit.require_reason_after_settlement` the flag stays, no reason is required.
+        $lax = $this->harness(new SplitKitSettings(requireReasonAfterSettlement: false));
+        $ref = $lax->trip();
+        $id  = $lax->expense($ref, 'alice', 300, 'alice', 'bob', 'carol')->id;
+        $lax->settle($ref, 'bob', 'alice', 100);
+        $view = $lax->queries->expense($ref, new ExpenseId($id), Harness::as('bob'));
+        self::assertTrue($view->hasLaterSettlement);
+        self::assertFalse($view->reasonRequired);
+
+        // A voided settlement is no later settlement.
+        $voidable = $this->harness();
+        $ref      = $voidable->trip();
+        $id       = $voidable->expense($ref, 'alice', 300, 'alice', 'bob', 'carol')->id;
+        $s        = $voidable->settle($ref, 'bob', 'alice', 100);
+        $voidable->ops->voidSettlement($ref, new SettlementId($s->id), null, null, Harness::as('bob'));
+        self::assertFalse($voidable->queries->expense($ref, new ExpenseId($id), Harness::as('bob'))->hasLaterSettlement);
+    }
+
+    #[Test]
+    public function anUnknownSettlementIsNotFound(): void
+    {
+        $h   = $this->harness();
+        $ref = $h->trip();
+        $this->expectException(FactNotFoundException::class);
+        $h->queries->settlement($ref, new SettlementId('00000000-0000-7000-8000-999999999999'), Harness::as('bob'));
+    }
+
+    #[Test]
     public function theGreedyPlanIsUsedAboveTheConfiguredThreshold(): void
     {
         $h   = $this->harness(new SplitKitSettings(exactMaxMembers: 0));

@@ -10,7 +10,9 @@ use Nowo\SplitKitBundle\Domain\Model\Channel;
 use Nowo\SplitKitBundle\Domain\Model\LedgerRef;
 use Nowo\SplitKitBundle\Domain\Model\SplitAction;
 use Nowo\SplitKitBundle\Domain\Port\SplitAccessGateInterface;
+use Nowo\SplitKitBundle\Domain\Port\SplitActorResolverInterface;
 use Nowo\SplitKitBundle\Domain\Port\SplitKitAccessCheckerInterface;
+use Nowo\SplitKitBundle\Domain\Port\SplitUserActorResolverInterface;
 use Nowo\SplitKitBundle\Infrastructure\Symfony\Event\SplitAccessCheckEvent;
 use Nowo\SplitKitBundle\Infrastructure\Symfony\Event\SplitKitEvents;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
@@ -23,7 +25,8 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
  *
  * - console: granted (an operator with shell access; writes name `--actor`), listeners may deny;
  * - host code: `ManageMembers` / `ManageLedger` granted, every other action `canForActor()`;
- * - HTTP / API with a security user whose identifier is the actor: `can()`;
+ * - HTTP / API with a security user bound to the actor ({@see actorFor()}: the actor resolver's `actorFor($user)` when it
+ *   implements {@see SplitUserActorResolverInterface}, else the user identifier): `can()`;
  * - otherwise (no user, or another actor): `canForActor()` when `allow_unauthenticated` (demos), else denied.
  *
  * The user is read from the token storage on every call, {@see isGrantedForUser()} takes it from the caller (the
@@ -39,6 +42,7 @@ final readonly class SplitKitGuard implements SplitAccessGateInterface
         private EventDispatcherInterface $dispatcher,
         private bool $allowUnauthenticated = false,
         private ?TokenStorageInterface $tokens = null,
+        private ?SplitActorResolverInterface $actors = null,
     ) {
     }
 
@@ -62,6 +66,22 @@ final readonly class SplitKitGuard implements SplitAccessGateInterface
     }
 
     /**
+     * The actor a security user acts as: the resolver's mapping when it implements
+     * {@see SplitUserActorResolverInterface}, else the user identifier; never the reserved `system`.
+     */
+    public function actorFor(?object $user): ?ActorRef
+    {
+        if ($user === null) {
+            return null;
+        }
+        $actor = $this->actors instanceof SplitUserActorResolverInterface
+            ? $this->actors->actorFor($user)
+            : ($user instanceof UserInterface ? SecurityActorResolver::fromIdentifier($user->getUserIdentifier()) : null);
+
+        return $actor instanceof ActorRef && $actor->value !== ActorRef::SYSTEM ? $actor : null;
+    }
+
+    /**
      * The decision before listeners.
      */
     private function defaultDecision(SplitAction $action, LedgerRef $ledger, SplitSubject $subject, Channel $channel, ActorRef $actor, ?object $user): bool
@@ -72,7 +92,7 @@ final readonly class SplitKitGuard implements SplitAccessGateInterface
         if ($channel === Channel::Host) {
             return $action === SplitAction::ManageMembers || $action === SplitAction::ManageLedger || $this->checker->canForActor($actor, $action, $ledger, $subject);
         }
-        if ($user instanceof UserInterface && $user->getUserIdentifier() === $actor->value) {
+        if ($this->actorFor($user)?->equals($actor) === true) {
             return $this->checker->can($user, $action, $ledger, $subject);
         }
 

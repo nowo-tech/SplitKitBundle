@@ -118,7 +118,7 @@ final class ConfigurationTree
                         ->booleanNode('allow_unauthenticated')->defaultFalse()->info('Demos only: HTTP calls without a security user use canForActor().')->end()
                     ->end()
                 ->end()
-                ->scalarNode('actor_resolver')->defaultNull()->info('Service id of a SplitActorResolverInterface.')->end()
+                ->scalarNode('actor_resolver')->defaultNull()->info('Service id of a SplitActorResolverInterface (a SplitUserActorResolverInterface also maps security users to actors).')->end()
                 ->scalarNode('config_provider')->defaultNull()->info('Service id of a SplitKitConfigProviderInterface (REQ-RUNTIME-004).')->end()
                 ->arrayNode('scheduler')
                     ->canBeEnabled()

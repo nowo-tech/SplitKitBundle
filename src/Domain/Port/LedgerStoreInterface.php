@@ -61,6 +61,17 @@ interface LedgerStoreInterface
     public function findExpense(LedgerId $ledger, ExpenseId $expense): ?Expense;
 
     /**
+     * The settlement, without lock.
+     */
+    public function findSettlement(LedgerId $ledger, SettlementId $settlement): ?Settlement;
+
+    /**
+     * The highest ledger revision a still-recorded settlement of the ledger was recorded at, or null; without lock
+     * (reads: "has a later settlement" of every expense of a page in one query).
+     */
+    public function latestRecordedSettlementRevision(LedgerId $ledger): ?int;
+
+    /**
      * One revision of an expense.
      */
     public function revision(ExpenseId $expense, Revision $revision): ?ExpenseRevision;

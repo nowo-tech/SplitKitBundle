@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Nowo\SplitKitBundle\Infrastructure\Symfony\Security;
 
 use LogicException;
-use Nowo\SplitKitBundle\Domain\Exception\InvalidValueException;
 use Nowo\SplitKitBundle\Domain\Model\ActorRef;
 use Nowo\SplitKitBundle\Domain\Model\Channel;
 use Nowo\SplitKitBundle\Domain\Model\SplitAction;
@@ -48,18 +47,13 @@ final class SplitKitVoter extends Voter
     {
         $action = SplitAction::fromAttribute($attribute) ?? throw new LogicException('Unsupported attribute.');
         assert($subject instanceof SplitPermissionSubject);
-        try {
-            $actor = new ActorRef($token->getUserIdentifier());
-        } catch (InvalidValueException) {
-            return false;
-        }
-        if ($actor->value === ActorRef::SYSTEM) {
-            return false;
-        }
         if ($this->gate instanceof SplitKitGuard) {
-            return $this->gate->isGrantedForUser($action, $subject->ledger, $subject->subject, Channel::Http, $actor, $token->getUser());
-        }
+            $actor = $this->gate->actorFor($token->getUser());
 
-        return $this->gate->isGranted($action, $subject->ledger, $subject->subject, Channel::Http, $actor);
+            return $actor instanceof ActorRef && $this->gate->isGrantedForUser($action, $subject->ledger, $subject->subject, Channel::Http, $actor, $token->getUser());
+        }
+        $actor = SecurityActorResolver::fromIdentifier($token->getUserIdentifier());
+
+        return $actor instanceof ActorRef && $this->gate->isGranted($action, $subject->ledger, $subject->subject, Channel::Http, $actor);
     }
 }

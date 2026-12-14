@@ -156,6 +156,30 @@ final readonly class DbalLedgerStore implements LedgerStoreInterface
      *
      * @throws DbalException
      */
+    public function findSettlement(LedgerId $ledger, SettlementId $settlement): ?Settlement
+    {
+        $row = $this->connection->fetchAssociative('SELECT * FROM ' . $this->settlement . ' WHERE id = ? AND ledger_id = ?', [$settlement->value, $ledger->value]);
+
+        return $row === false ? null : $this->settlementOf($row);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @throws DbalException
+     */
+    public function latestRecordedSettlementRevision(LedgerId $ledger): ?int
+    {
+        $revision = $this->connection->fetchOne('SELECT MAX(ledger_revision) FROM ' . $this->settlement . " WHERE ledger_id = ? AND status = 'recorded'", [$ledger->value]);
+
+        return is_numeric($revision) ? (int) $revision : null;
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @throws DbalException
+     */
     public function revision(ExpenseId $expense, Revision $revision): ?ExpenseRevision
     {
         $rows = $this->revisionsOf(

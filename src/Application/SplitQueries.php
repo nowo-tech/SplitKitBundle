@@ -37,9 +37,9 @@ use function array_slice;
 use function count;
 
 /**
- * The read use cases of a ledger: balances with suggested transfers, expenses, history, settlements, and the GDPR
- * export of a member. Every read checks `SPLIT_VIEW` (`ACCESS_001` as "not found"). Reads are not locking: balances are
- * the materialised rows, O(members). Stateless.
+ * The read use cases of a ledger: balances with suggested transfers, expenses, history, settlements (one or a page),
+ * and the GDPR export of a member. Every read checks `SPLIT_VIEW` (`ACCESS_001` as "not found"). Reads are not
+ * locking: balances are the materialised rows, O(members). Stateless.
  */
 final readonly class SplitQueries
 {
@@ -105,7 +105,7 @@ final readonly class SplitQueries
         $ledger  = $this->visible($ref, $context);
         $expense = $this->store->findExpense($ledger->id, $id) ?? throw new FactNotFoundException('expense');
 
-        return $this->expenseView(new Views($this->store->members($ledger->id)), $expense);
+        return $this->expenseView(new Views($this->store->members($ledger->id)), $expense, $this->store->latestRecordedSettlementRevision($ledger->id));
     }
 
     /**
@@ -121,9 +121,10 @@ final readonly class SplitQueries
         $limit  = max(1, min($limit, 200));
         $views  = new Views($this->store->members($ledger->id));
         $rows   = $this->store->expenses($ledger->id, $after, $limit + 1);
+        $latest = $this->store->latestRecordedSettlementRevision($ledger->id);
         $items  = [];
         foreach (array_slice($rows, 0, $limit) as $expense) {
-            $items[] = $this->expenseView($views, $expense);
+            $items[] = $this->expenseView($views, $expense, $latest);
         }
 
         return new Page($items, count($rows) > $limit ? $rows[$limit - 1]->id->value : null);
@@ -144,7 +145,20 @@ final readonly class SplitQueries
             $revisions[] = $views->revision($revision);
         }
 
-        return new ExpenseHistory($this->expenseView($views, $expense), $revisions);
+        return new ExpenseHistory($this->expenseView($views, $expense, $this->store->latestRecordedSettlementRevision($ledger->id)), $revisions);
+    }
+
+    /**
+     * One settlement.
+     *
+     * @throws SplitKitException
+     */
+    public function settlement(LedgerRef $ref, SettlementId $id, ?SplitContext $context = null): SettlementView
+    {
+        $ledger     = $this->visible($ref, $context);
+        $settlement = $this->store->findSettlement($ledger->id, $id) ?? throw new FactNotFoundException('settlement');
+
+        return (new Views($this->store->members($ledger->id)))->settlement($settlement);
     }
 
     /**
@@ -232,15 +246,15 @@ final readonly class SplitQueries
     }
 
     /**
-     * The expense view at its current revision.
+     * The expense view at its current revision, with "has a later settlement" and "reason required" (Q-SPL-4).
      *
      * @throws FactNotFoundException
      */
-    private function expenseView(Views $views, Expense $expense): ExpenseView
+    private function expenseView(Views $views, Expense $expense, ?int $latestSettlement): ExpenseView
     {
         $current = $this->store->revision($expense->id, $expense->currentRevision) ?? throw new FactNotFoundException('expense');
 
-        return $views->expense($expense, $current);
+        return $views->expense($expense, $current, $latestSettlement, $this->config->settings()->requireReasonAfterSettlement);
     }
 
     /**
