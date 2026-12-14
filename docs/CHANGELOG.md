@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-14
+
+First release: group expense ledger with integer minor units, equal/exact/basis-point/share splits, minimum suggested transfers, capped idempotent settlements under a ledger lock, deny-by-default access port, GDPR erasure/export and console. See [UPGRADING](https://github.com/nowo-tech/SplitKitBundle/blob/v0.1.0/docs/UPGRADING.md#to-010).
+
 First release (0.1.0): core, storage, access port, console and demo ([CONTRACT.md](CONTRACT.md) slice A).
 
 ### Added
