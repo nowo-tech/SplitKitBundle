@@ -1,0 +1,33 @@
+# NowoSplitKitBundle translations (fr): error messages (static; parameters are amounts, rule and field names).
+split_kit:
+  error:
+    ledger_not_found: Le registre n'existe pas ou n'est pas visible.
+    unknown_member: Un membre n'est pas dans ce registre ou n'est pas actif (%role%).
+    amount_out_of_range: Le montant doit être un nombre entier d'unités mineures entre 1 et %maxMinor%.
+    stale_revision: Quelqu'un a modifié cette dépense entre-temps (révision %currentRevision% maintenant) ; rechargez-la et réessayez.
+    already_voided: Déjà annulé.
+    settlement_exceeds_pending: Le remboursement dépasse ce qui reste dû entre ces deux membres (au plus %pendingMinor% unités mineures).
+    idempotency_key_reused: Cette clé d'idempotence a déjà servi pour une autre requête.
+    ledger_locked: Le registre est verrouillé ; aucune modification n'est acceptée.
+    currency_change_refused: La devise ne peut plus changer une fois que le registre a des dépenses ou des remboursements.
+    member_has_balance: Le membre a encore un solde de %netMinor% unités mineures ; réglez-le d'abord.
+    same_party: Le payeur et le bénéficiaire doivent être des membres différents.
+    ledger_invariant_broken: Les soldes du registre ne s'équilibrent pas ; lancez la commande de vérification.
+    invalid_value: Une valeur n'est pas valide (%field%).
+    ledger_full: Le registre a déjà le nombre maximal de membres (%maxMembers%).
+    fact_not_found: L'élément %kind% n'existe pas dans ce registre.
+    idempotency_key_required: Cette opération nécessite une clé d'idempotence.
+    access_denied: Accès refusé.
+    conflict_retry: La base de données a refusé l'écriture à cause d'un conflit de verrou ; rien n'a été écrit. Réessayez plus tard.
+    conflict_partial: La base de données a refusé l'écriture à cause d'un conflit de verrou ; une partie du traitement a été faite. Relancez-le pour reprendre.
+    invalid_split:
+      no_participants: Choisissez au moins un participant.
+      duplicate_participant: Un participant apparaît deux fois.
+      exact_sum_mismatch: Les montants exacts doivent totaliser le montant.
+      percent_sum_not_10000: Les pourcentages doivent totaliser 100 %.
+      zero_total_weight: Les parts doivent totaliser plus de zéro.
+      negative_value: Les valeurs ne peuvent pas être négatives.
+      value_not_allowed: Ce mode de partage n'accepte pas de valeur par participant.
+      value_missing: Chaque participant a besoin d'une valeur dans ce mode de partage.
+      value_out_of_range: Une valeur est hors limites.
+      too_many_participants: Trop de participants.

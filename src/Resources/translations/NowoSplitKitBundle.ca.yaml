@@ -1,0 +1,33 @@
+# NowoSplitKitBundle translations (ca): error messages (static; parameters are amounts, rule and field names).
+split_kit:
+  error:
+    ledger_not_found: El llibre no existeix o no és visible.
+    unknown_member: Un membre no és en aquest llibre o no és actiu (%role%).
+    amount_out_of_range: L'import ha de ser un nombre enter d'unitats menors entre 1 i %maxMinor%.
+    stale_revision: Algú ha canviat aquesta despesa mentrestant (ara revisió %currentRevision%); torna-la a carregar i prova-ho de nou.
+    already_voided: Ja estava anul·lat.
+    settlement_exceeds_pending: La liquidació supera el que hi ha pendent entre aquests dos membres (com a molt %pendingMinor% unitats menors).
+    idempotency_key_reused: Aquesta clau d'idempotència ja s'ha fet servir per a una altra petició.
+    ledger_locked: El llibre està bloquejat; no s'accepten canvis.
+    currency_change_refused: La moneda no pot canviar quan el llibre ja té despeses o liquidacions.
+    member_has_balance: El membre encara té un saldo de %netMinor% unitats menors; liquida'l abans.
+    same_party: Qui paga i qui rep han de ser membres diferents.
+    ledger_invariant_broken: Els saldos del llibre no quadren; executa l'ordre de verificació.
+    invalid_value: Un valor no és vàlid (%field%).
+    ledger_full: El llibre ja té el nombre màxim de membres (%maxMembers%).
+    fact_not_found: L'element %kind% no existeix en aquest llibre.
+    idempotency_key_required: Aquesta operació necessita una clau d'idempotència.
+    access_denied: Accés denegat.
+    conflict_retry: La base de dades ha rebutjat l'escriptura per un conflicte de bloqueig; no s'ha escrit res. Torna-ho a provar més tard.
+    conflict_partial: La base de dades ha rebutjat l'escriptura per un conflicte de bloqueig; part del procés s'ha fet. Executa'l de nou per continuar.
+    invalid_split:
+      no_participants: Tria almenys un participant.
+      duplicate_participant: Un participant apareix dues vegades.
+      exact_sum_mismatch: Els imports exactes han de sumar el total.
+      percent_sum_not_10000: Els percentatges han de sumar 100 %.
+      zero_total_weight: Les parts han de sumar més de zero.
+      negative_value: Els valors no poden ser negatius.
+      value_not_allowed: Aquest mode de repartiment no admet valors per participant.
+      value_missing: Cada participant necessita un valor en aquest mode de repartiment.
+      value_out_of_range: Un valor està fora de rang.
+      too_many_participants: Massa participants.

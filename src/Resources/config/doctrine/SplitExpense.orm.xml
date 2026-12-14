@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Read-only mapping of <prefix>split_expense (XML twin of the attribute mapping; written through DBAL only). -->
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+    <entity name="Nowo\SplitKitBundle\Infrastructure\Doctrine\Entity\SplitExpense" table="split_expense" read-only="true">
+        <indexes>
+            <index name="split_expense_list" columns="ledger_id,created_at,id"/>
+        </indexes>
+        <id name="id" type="string" column="id" length="36">
+            <options>
+                <option name="fixed">true</option>
+            </options>
+        </id>
+        <field name="currentRevision" type="integer" column="current_revision"/>
+        <field name="status" type="string" column="status" length="16"/>
+        <field name="createdBy" type="string" column="created_by" length="128"/>
+        <field name="createdAt" type="datetime_immutable" column="created_at"/>
+        <field name="ledgerRevision" type="bigint" column="ledger_revision"/>
+        <field name="voidedAt" type="datetime_immutable" column="voided_at" nullable="true"/>
+        <field name="voidedBy" type="string" column="voided_by" length="128" nullable="true"/>
+        <field name="voidReason" type="string" column="void_reason" length="200" nullable="true"/>
+        <many-to-one field="ledger" target-entity="Nowo\SplitKitBundle\Infrastructure\Doctrine\Entity\SplitLedger">
+            <join-column name="ledger_id" referenced-column-name="id" nullable="false"/>
+        </many-to-one>
+    </entity>
+</doctrine-mapping>

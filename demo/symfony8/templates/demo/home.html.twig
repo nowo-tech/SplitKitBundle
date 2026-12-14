@@ -1,0 +1,126 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Weekend trip{% endblock %}
+
+{% block nowo_ui_page_header %}
+    {{ include(nowo_ui_partial('page_header'), {
+        title: 'Weekend trip',
+        intro: 'Group expense ledger of Split Kit Bundle (' ~ ledger.currency ~ '): amounts are whole minor units in the database, an expense is split among its participants with exact largest-remainder rounding, and the balances and the minimum transfers follow. Signed in as ' ~ app.user.userIdentifier ~ '.',
+    }) }}
+{% endblock %}
+
+{% block body %}
+    {% embed '@NowoUiKit/demo_platform/_section.html.twig' with {title: 'Balances', intro: 'Net position of every member: positive is owed money, negative owes money. The sum is always zero.', kind: 'table', testid: 'demo-balances', balances: balances} %}
+        {% block section_body %}
+            <table class="nowo-ui-data-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Member</th>
+                        <th scope="col">Position</th>
+                        <th scope="col">Amount</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for balance in balances %}
+                        <tr data-testid="demo-balance-{{ balance.ref }}" data-net="{{ balance.net }}">
+                            <th scope="row">{{ balance.label }}{% if balance.status != 'active' %} <span class="nowo-ui-badge">{{ balance.status }}</span>{% endif %}</th>
+                            <td>{{ balance.state }}</td>
+                            <td data-testid="demo-balance-amount-{{ balance.ref }}">{{ balance.net < 0 ? '-' : '' }}{{ balance.amount }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% endblock %}
+    {% endembed %}
+
+    {% embed '@NowoUiKit/demo_platform/_section.html.twig' with {title: 'Suggested transfers', intro: minimal ? 'The fewest payments that settle everybody (exact minimum).' : 'A greedy plan that settles everybody (the group is too large for the exact minimum).', kind: 'table', testid: 'demo-transfers', empty: transfers is empty, state_message: 'Everybody is settled up.', transfers: transfers} %}
+        {% block section_body %}
+            <table class="nowo-ui-data-table">
+                <thead>
+                    <tr>
+                        <th scope="col">From</th>
+                        <th scope="col">To</th>
+                        <th scope="col">Amount</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for transfer in transfers %}
+                        <tr data-testid="demo-transfer">
+                            <td>{{ transfer.from }}</td>
+                            <td>{{ transfer.to }}</td>
+                            <td>{{ transfer.amount }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% endblock %}
+    {% endembed %}
+
+    {% embed '@NowoUiKit/demo_platform/_section.html.twig' with {title: 'Expenses', kind: 'table', testid: 'demo-expenses', empty: expenses is empty, state_message: 'No expense yet.', expenses: expenses} %}
+        {% block section_body %}
+            <table class="nowo-ui-data-table">
+                <thead>
+                    <tr>
+                        <th scope="col">What for</th>
+                        <th scope="col">Paid by</th>
+                        <th scope="col">Total</th>
+                        <th scope="col">Split</th>
+                        <th scope="col">Date</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for expense in expenses %}
+                        <tr data-testid="demo-expense">
+                            <th scope="row">{{ expense.label }}{% if expense.status != 'active' %} <span class="nowo-ui-badge">{{ expense.status }}</span>{% endif %}</th>
+                            <td>{{ expense.payer }}</td>
+                            <td>{{ expense.total }}</td>
+                            <td data-testid="demo-expense-shares">{{ expense.mode }}: {{ expense.shares }}</td>
+                            <td>{{ expense.date }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% endblock %}
+    {% endembed %}
+
+    {% embed '@NowoUiKit/demo_platform/_section.html.twig' with {title: 'Settlements', intro: 'Payments made outside the app. Each one is capped at what is pending between the two members and carries an idempotency key.', kind: 'table', testid: 'demo-settlements', empty: settlements is empty, state_message: 'No settlement yet.', settlements: settlements} %}
+        {% block section_body %}
+            <table class="nowo-ui-data-table">
+                <thead>
+                    <tr>
+                        <th scope="col">From</th>
+                        <th scope="col">To</th>
+                        <th scope="col">Amount</th>
+                        <th scope="col">Note</th>
+                        <th scope="col">Date</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for settlement in settlements %}
+                        <tr data-testid="demo-settlement">
+                            <td>{{ settlement.from }}</td>
+                            <td>{{ settlement.to }}</td>
+                            <td>{{ settlement.amount }}{% if settlement.status != 'recorded' %} <span class="nowo-ui-badge">{{ settlement.status }}</span>{% endif %}</td>
+                            <td>{{ settlement.note ?? '-' }}</td>
+                            <td>{{ settlement.date }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% endblock %}
+    {% endembed %}
+
+    {% embed '@NowoUiKit/demo_platform/_section.html.twig' with {title: 'Add an expense', intro: 'Equal split: the amount is parsed to minor units with integer arithmetic; the remainder goes to the first members by ref.', kind: 'form', testid: 'demo-expense-section', form: expense_form} %}
+        {% block section_body %}
+            {{ include('demo/_form.html.twig', {form: form, testid: 'demo-expense-form', submit_label: 'Add expense'}) }}
+        {% endblock %}
+    {% endembed %}
+
+    {% embed '@NowoUiKit/demo_platform/_section.html.twig' with {title: 'Record a settlement', intro: 'The form is prefilled with a suggested transfer. A hidden idempotency key is generated on every render of the page.', kind: 'form', testid: 'demo-settlement-section', form: settlement_form} %}
+        {% block section_body %}
+            {{ include('demo/_form.html.twig', {form: form, testid: 'demo-settlement-form', submit_label: 'Record settlement'}) }}
+        {% endblock %}
+    {% endembed %}
+
+    <p class="nowo-ui-muted">FrankenPHP: {{ worker ? 'worker mode (kernel kept alive, not reset)' : 'classic mode' }}. Ledger <code class="nowo-ui-code">{{ ledger.ref }}</code>, revision {{ ledger.revision }}. Console: <code class="nowo-ui-code">bin/console nowo:split-kit:ledger:show weekend-trip</code>, <code class="nowo-ui-code">bin/console app:demo:reset --purge</code>.</p>
+{% endblock %}

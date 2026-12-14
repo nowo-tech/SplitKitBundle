@@ -1,0 +1,33 @@
+# NowoSplitKitBundle translations (nl): error messages (static; parameters are amounts, rule and field names).
+split_kit:
+  error:
+    ledger_not_found: Het grootboek bestaat niet of is niet zichtbaar.
+    unknown_member: Een lid zit niet in dit grootboek of is niet actief (%role%).
+    amount_out_of_range: Het bedrag moet een geheel aantal kleinste eenheden tussen 1 en %maxMinor% zijn.
+    stale_revision: Iemand heeft deze uitgave intussen gewijzigd (nu revisie %currentRevision%); herlaad en probeer opnieuw.
+    already_voided: Was al geannuleerd.
+    settlement_exceeds_pending: De verrekening is groter dan wat er tussen deze twee leden openstaat (hoogstens %pendingMinor% kleinste eenheden).
+    idempotency_key_reused: Deze idempotentiesleutel is al gebruikt voor een ander verzoek.
+    ledger_locked: Het grootboek is vergrendeld; wijzigingen worden niet aanvaard.
+    currency_change_refused: De valuta kan niet meer veranderen zodra het grootboek uitgaven of verrekeningen heeft.
+    member_has_balance: Het lid heeft nog een saldo van %netMinor% kleinste eenheden; verreken dat eerst.
+    same_party: Betaler en ontvanger moeten verschillende leden zijn.
+    ledger_invariant_broken: De saldi van het grootboek kloppen niet; voer het controlecommando uit.
+    invalid_value: Een waarde is ongeldig (%field%).
+    ledger_full: Het grootboek heeft al het maximale aantal leden (%maxMembers%).
+    fact_not_found: Het element %kind% bestaat niet in dit grootboek.
+    idempotency_key_required: Deze bewerking heeft een idempotentiesleutel nodig.
+    access_denied: Toegang geweigerd.
+    conflict_retry: De database weigerde het schrijven door een vergrendelingsconflict; er is niets geschreven. Probeer het later opnieuw.
+    conflict_partial: De database weigerde het schrijven door een vergrendelingsconflict; een deel is gedaan. Voer het opnieuw uit om verder te gaan.
+    invalid_split:
+      no_participants: Kies minstens één deelnemer.
+      duplicate_participant: Een deelnemer komt twee keer voor.
+      exact_sum_mismatch: De exacte bedragen moeten optellen tot het totaal.
+      percent_sum_not_10000: De percentages moeten optellen tot 100 %.
+      zero_total_weight: De delen moeten optellen tot meer dan nul.
+      negative_value: Waarden mogen niet negatief zijn.
+      value_not_allowed: Deze verdeelmodus neemt geen waarden per deelnemer aan.
+      value_missing: Elke deelnemer heeft in deze verdeelmodus een waarde nodig.
+      value_out_of_range: Een waarde valt buiten het bereik.
+      too_many_participants: Te veel deelnemers.

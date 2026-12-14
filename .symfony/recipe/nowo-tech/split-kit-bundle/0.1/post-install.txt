@@ -1,0 +1,3 @@
+  * Create the seven nowo_split_* tables: <info>php bin/console doctrine:migrations:diff</> (or doctrine:schema:update)
+  * Call <comment>Nowo\SplitKitBundle\Application\SplitOperations</> / <comment>SplitQueries</> with a <comment>SplitContext</> (see docs/USAGE.md)
+  * Check the stored balances: <info>php bin/console nowo:split-kit:verify</>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Read-only mapping of <prefix>split_expense_share (XML twin of the attribute mapping; written through DBAL only). -->
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+    <entity name="Nowo\SplitKitBundle\Infrastructure\Doctrine\Entity\SplitExpenseShare" table="split_expense_share" read-only="true">
+        <id name="expenseId" type="string" column="expense_id" length="36">
+            <options>
+                <option name="fixed">true</option>
+            </options>
+        </id>
+        <id name="revision" type="integer" column="revision"/>
+        <id name="member" association-key="true"/>
+        <field name="weight" type="integer" column="weight"/>
+        <field name="amountMinor" type="bigint" column="amount_minor"/>
+        <many-to-one field="member" target-entity="Nowo\SplitKitBundle\Infrastructure\Doctrine\Entity\SplitMember">
+            <join-column name="member_id" referenced-column-name="id" nullable="false"/>
+        </many-to-one>
+    </entity>
+</doctrine-mapping>

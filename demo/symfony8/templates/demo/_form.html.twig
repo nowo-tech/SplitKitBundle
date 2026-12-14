@@ -1,0 +1,10 @@
+{#- A FormKit form in a demo section: the rows, then UiKit's form_actions row (primary first), then the rest (CSRF). -#}
+{{ form_start(form, {attr: {'data-testid': testid}}) }}
+    {{ form_errors(form) }}
+    {% for child in form %}
+        {% if not child.rendered %}
+            {{ form_row(child) }}
+        {% endif %}
+    {% endfor %}
+    {{ include(nowo_ui_partial('form_actions'), {submit_label: submit_label, submit_attrs: {'data-testid': testid ~ '-submit'}, order: 'primary_first'}, false) }}
+{{ form_end(form) }}

@@ -1,0 +1,21 @@
+# Split Kit: group expense ledgers in integer minor units. Every key is optional; the values below are the defaults.
+# See docs/CONFIGURATION.md.
+nowo_split_kit:
+    doctrine:
+        connection: default          # DBAL connection of the nowo_split_* tables
+        entity_manager: ~            # EM that gets the read-only mapping (default EM)
+        table_prefix: nowo_
+        mapping: attribute           # attribute (standard host) | xml (DDD host)
+    transfers:
+        exact_max_members: 12        # minimum transfers up to 12 members, greedy above
+    settlement:
+        cap: pending_pair            # a settlement never exceeds what the payer owes the receiver
+        void_window: PT24H
+    idempotency:
+        required_for: [record_settlement]
+        ttl: ~                       # kept for the ledger's life
+    security:
+        manager_roles: []            # ledger managers (nobody until you map a role)
+    # access_checker: App\Split\MyAccessChecker   # under security:, your SplitKitAccessCheckerInterface
+    # scheduler:
+    #     enabled: true              # purge idempotency records older than idempotency.ttl
