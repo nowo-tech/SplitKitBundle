@@ -25,9 +25,14 @@ composer require --dev phpunit/phpunit        # the access checker contract test
 
 ## Register the bundle
 
-Flex does it for you. Without Flex, add the bundle to `config/bundles.php`:
+Flex adds the bundle to `config/bundles.php` (until the recipe is published, Flex's auto-generated recipe rewrites the
+file without `declare(strict_types=1);`: put it back if your project uses it). Without Flex, add the bundle yourself:
 
 ```php
+<?php
+
+declare(strict_types=1);
+
 return [
     // ...
     Doctrine\Bundle\DoctrineBundle\DoctrineBundle::class => ['all' => true],
@@ -44,8 +49,11 @@ bundle itself never persists or flushes: it writes with DBAL inside its own writ
 
 The recipe (`.symfony/recipe/nowo-tech/split-kit-bundle/0.1/`) registers `Nowo\SplitKitBundle\NowoSplitKitBundle`
 for all environments, copies `config/packages/nowo_split_kit.yaml` (the defaults, commented) and prints the next
-steps: create the tables, map your users to member refs, call `SplitOperations`. Without Flex, create the file
-yourself; every key is optional ([CONFIGURATION.md](CONFIGURATION.md)).
+steps: create the tables, map your users to member refs, call `SplitOperations`.
+
+**Until the recipe is published on `symfony/recipes-contrib`, Flex only registers the bundle** (its auto-generated
+recipe): create `config/packages/nowo_split_kit.yaml` yourself if you want the commented defaults (every key is
+optional, [CONFIGURATION.md](CONFIGURATION.md)). [RECIPE.md](RECIPE.md) has the copy command and the publishing steps.
 
 ## Supported databases
 

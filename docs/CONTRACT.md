@@ -171,9 +171,11 @@ src/Resources/{config,views,translations}/
 `ExpenseInput { payer: MemberRef, totalMinor: int, mode: SplitMode, participants: list<ParticipantInput>, label?,
 occurredOn?, externalRef? }`; `ParticipantInput { member: MemberRef, value?: int }` (`value` = exact minor amount,
 basis points or share count; absent for `Equal`). `SettlementInput { from, to: MemberRef, amountMinor: int, note? }`.
-Outputs: `ExpenseView` (id, revision, status, payer, total, mode, shares with amounts, label, createdAt),
+Outputs: `ExpenseView` (id, revision, status, payer, total, mode, shares with amounts, label, createdAt; since 0.1.1
+`ledgerRevision`, `hasLaterSettlement`, `reasonRequired`),
 `BalanceView` (ledger revision, currency, minor units, `list<MemberBalance{member, label, status, netMinor}>`),
-`TransferPlan` (§8), `SettlementView`, `OperationResult` (id, revision, `replayed: bool`).
+`TransferPlan` (§8), `SettlementView` (since 0.1.1 with `ledgerRevision`; one by id: `SplitQueries::settlement()`),
+`OperationResult` (id, revision, `replayed: bool`).
 
 ### 5.4 Enums
 
@@ -432,6 +434,8 @@ interface SplitKitAccessCheckerInterface
 }
 
 interface SplitActorResolverInterface { public function current(): ?ActorRef; }               // default: security user identifier
+interface SplitUserActorResolverInterface extends SplitActorResolverInterface                  // 0.1.1, optional: binds a security user
+{ public function actorFor(object $user): ?ActorRef; }                                          // to its actor (guard, voter, default checker)
 interface SplitAuditSinkInterface { public function record(SplitAuditRecord $record): void; }  // default: PSR-3
 interface CurrencyExponentProviderInterface { public function minorUnits(CurrencyCode $c): ?MinorUnits; } // CurrencyKit bridge
 interface SplitKitConfigProviderInterface { public function settings(): SplitKitSettings; }   // REQ-RUNTIME-004

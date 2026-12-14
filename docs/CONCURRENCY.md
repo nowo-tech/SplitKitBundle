@@ -38,7 +38,9 @@ own transaction, and when the database refuses a write because of a lock conflic
 2. Inside one transaction (`WriteRunnerInterface`, transaction-doctrine `WriteUnit` around
    `DoctrineTransactionRunner::forConnection()` on `doctrine.connection`):
    0. on MySQL / MariaDB, when the unit opens its own transaction: `SET TRANSACTION ISOLATION LEVEL READ COMMITTED`
-      (see below);
+      (see below). When a driver transaction DBAL does not count is already open (a test wrapper such as
+      dama/doctrine-test-bundle: PDO `inTransaction()`, or MySQL error 1568 from another driver), the isolation level
+      cannot change: the unit runs one level deeper instead, with locking reads, exactly as inside a host transaction;
    1. **lock the ledger row** (`SELECT … FOR UPDATE`); a ledger being purged answers `SPLIT_001`; read the clock
       (after the lock, so the facts of one ledger get timestamps in commit order);
    2. look up the idempotency record (a replay returns the stored result now);
@@ -47,8 +49,9 @@ own transaction, and when the database refuses a write because of a lock conflic
    5. check Σ net = 0 over the locked members (`SPLIT_013`), bump the ledger revision, write the idempotency record;
    6. commit.
 3. After the commit: events, then the audit record. When the unit joined a **host transaction**, they wait for the
-   host's outermost commit and are dropped if the host rolls back (REQ-ARCH-001 rule 7; a DBAL middleware on the
-   bundle's connection reports the commit, see [Host options](#host-options)). They never run inside the commit
+   host's outermost commit and are dropped if the host rolls back, or rolls back to a savepoint set before the unit
+   (REQ-ARCH-001 rule 7; a DBAL middleware on the bundle's connection reports the commit, the rollback and the
+   savepoints, see [Host options](#host-options)). They never run inside the commit
    itself, only once the connection is back at nesting level 0 with no transaction open, so a listener or an audit
    sink may write on the same connection in its own transaction. A replay or a no-op dispatches and audits nothing.
 
@@ -134,9 +137,22 @@ these codes with 409 (or 503), `Retry-After` and `X-Conflict-Code`.
   comes first. Call `AfterCommitQueue::drain()` (service `Nowo\SplitKitBundle\Infrastructure\Dbal\AfterCommit\AfterCommitQueue`)
   right after your commit if you need them sooner. On a connection built without the middleware, events and audit
   run right after the unit. Work that cannot run at the end of the request, command or message (a transaction that
-  never committed, or one still open) is dropped with a warning. A
-  rollback to one of **your** savepoints that encloses the unit while the outer transaction commits is not seen by the
-  middleware: avoid wrapping bundle calls in savepoints you roll back.
+  never committed, or one still open) is dropped with a warning.
+- **Your savepoints**: the middleware follows `SAVEPOINT`, `RELEASE SAVEPOINT` and `ROLLBACK TO SAVEPOINT` on the
+  connection (DBAL's nested levels and raw statements sent with `executeStatement()`). A rollback to a savepoint drops
+  the events and audit of every unit that ran since that savepoint was set; work held before it, and work of a
+  savepoint released earlier, is kept. Savepoint statements sent through `executeQuery()` or a prepared statement with
+  parameters are not seen; use `executeStatement()` or DBAL's nesting.
+- **Close or reconnect**: committed work is kept by the DBAL connection, not by its native handle, so a
+  `Connection::close()` (or DBAL's reconnect) before the drain does not lose it. Work of a transaction still open when
+  the connection closes is dropped with it (the server rolled the transaction back).
+- **Listeners and the actor**: held work runs later, possibly while another call is running (a console command that
+  writes for several actors runs the earlier unit's events inside the next unit's call, at its drain). Take the actor
+  from the event (`SplitLedgerEvent::$actor`, `$channel`) or the audit record, never from the current security token or
+  a "current actor" service.
+- **Test wrappers** that keep a driver transaction open (dama/doctrine-test-bundle): supported, see step 0 of
+  [How a write unit runs](#how-a-write-unit-runs). Events and audit run right after each unit (DBAL is back at level 0).
+  A driver transaction opened behind DBAL's back without such a wrapper is not supported (DBAL's own begin fails).
 - **Another connection**: the bundle commits on its own; make your side idempotent (the bundle's operations are).
 - Messenger: do not wrap a handler that calls the bundle in `doctrine_transaction` middleware if you want replays:
   inside an outer transaction the unit runs once, nested, without replay.
@@ -153,8 +169,11 @@ these codes with 409 (or 503), `Retry-After` and `X-Conflict-Code`.
 - `ConcurrencyTest::writersOfAnotherLedgerDoNotWait`: no gap lock of an open unit makes a writer of another ledger
   wait.
 - `HostTransactionTest`: the host's rollback undoes the unit and drops its events and audit; they follow the outermost
-  commit (not an inner one); held work is dropped at the boundary; a refused operation leaves the host transaction
-  usable.
+  commit (not an inner one); a rollback of the host's own nested level (DBAL or raw savepoint) drops only the work
+  held since it, a released savepoint keeps its work; committed work survives a close before the drain; held work is
+  dropped at the boundary; a refused operation leaves the host transaction usable.
+- `TestWrapperTransactionTest`: a driver transaction DBAL does not count (like dama/doctrine-test-bundle): no
+  `SET TRANSACTION` (MySQL error 1568), the units run nested and the balances stay exact.
 - `DbalSplitOperationsTest` / `DbalQueriesAndMaintenanceTest`: every application test again on DBAL, including a
   write between the lookup and the lock that sees the purge, and partial erasure / purge runs.
 - `SchemaTest`: attribute and XML mappings give the same schema; binary collations on MySQL / MariaDB.

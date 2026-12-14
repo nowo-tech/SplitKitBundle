@@ -7,6 +7,56 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+Patch for 0.1.1: the after-commit queue follows the host's savepoints and survives a reconnect, the write runner works
+under test wrappers that keep a transaction open, plus host-adoption additions. No BC break, no schema change. See
+[UPGRADING](UPGRADING.md#to-011).
+
+### Fixed
+
+- **Events and audit of writes the host rolled back to a savepoint.** Inside a host transaction, a rollback of only the
+  host's own nested part (a DBAL nested level or a raw `ROLLBACK TO SAVEPOINT`) followed by the outer commit dispatched
+  the events and audit of bundle writes that were never stored. `AfterCommitConnection` now reports `SAVEPOINT`,
+  `RELEASE SAVEPOINT` and `ROLLBACK TO SAVEPOINT` to `AfterCommitQueue`, which drops the work held since the savepoint
+  rolled back to and keeps work held before it or in a released savepoint (tests on SQLite, MySQL 8.4 / 9.7, MariaDB
+  11.4, PostgreSQL 17).
+- **Committed after-commit work lost on a reconnect (QSA-v2-1).** Committed work was keyed weakly by the native
+  connection: a `Connection::close()` or a reconnect before the drain dropped it silently. It is now kept by the DBAL
+  connection until the drain or the boundary.
+- **MySQL error 1568 under a test wrapper.** The write runner sent `SET TRANSACTION ISOLATION LEVEL READ COMMITTED`
+  whenever DBAL saw no transaction, so a wrapper that keeps a driver transaction open (dama/doctrine-test-bundle) failed
+  with "Transaction characteristics can't be changed while a transaction is in progress". The runner now detects that
+  transaction (PDO `inTransaction()`, or error 1568 from another driver) and runs the unit one level deeper with locking
+  reads, as inside a host transaction, instead of changing the isolation level. Any other failure is still thrown.
+- **`EXACT_SUM_MISMATCH` parameters.** With a part above the total, `sumMinor` held that part instead of the sum of all
+  parts. It is now always the sum (saturated at `PHP_INT_MAX`).
+
+### Added
+
+- `SplitQueries::settlement(ref, id)`: one settlement (`SPLIT_016` when it is not in the ledger).
+- `ExpenseView::$ledgerRevision`, `$hasLaterSettlement` and `$reasonRequired` (a correction or a void will be
+  `SPLIT_EXPENSE_CORRECT_SETTLED` and need a reason), `SettlementView::$ledgerRevision`; trailing constructor arguments
+  with defaults.
+- `SplitUserActorResolverInterface` (`actorFor(object $user)`): a host whose security identifiers are not its actor refs
+  (e-mail sign-in) binds users to actors through its `actor_resolver`; the guard (`SplitKitGuard::actorFor()`), the
+  voter and the default checker use it. `SecurityActorResolver` implements it with the identifier (unchanged default).
+  The binding stays strict: a user acts only as its own mapped actor, never as `system`.
+- Contract test kit: `ledgerRef()` / `memberRef()` hooks for host-shaped refs (UUIDs) and a baseline check (a member may
+  view the ledger) that fails when a checker refuses the kit's refs instead of passing every denial vacuously.
+- `docs/RECIPE.md` (recipe status, manual steps until it is on `symfony/recipes-contrib`, submission) and
+  `FlexRecipeTest`.
+
+### Changed
+
+- `LedgerStoreInterface` (internal port) gains `findSettlement()` and `latestRecordedSettlementRevision()`.
+- The default checker and the guard deny a security user whose identifier is the reserved `system` (it was already no
+  actor for the resolver and the voter).
+
+### Documentation
+
+- CONCURRENCY: savepoints, close / reconnect, test wrappers; listeners take the actor from the event, never from the
+  current token (QSA-v2-2). SECURITY: user binding on the HTTP channel. USAGE: actor mapping, single settlement, view
+  flags, contract kit hooks.
+
 ## [0.1.0] - 2026-12-14
 
 First release: group expense ledger with integer minor units, equal/exact/basis-point/share splits, minimum suggested transfers, capped idempotent settlements under a ledger lock, deny-by-default access port, GDPR erasure/export and console. See [UPGRADING](https://github.com/nowo-tech/SplitKitBundle/blob/v0.1.0/docs/UPGRADING.md#to-010).

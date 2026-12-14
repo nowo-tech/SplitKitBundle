@@ -65,6 +65,11 @@ and the contract test kit. The demo (`demo/symfony8`) is illustrative and out of
   `nowo_split_kit.access_check` event may deny (a deny sticks) or grant.
 - The voter exposes the same decisions as `SPLIT_*` attributes on `SplitPermissionSubject` for host controllers and
   templates.
+- **User binding (HTTP channel).** A security user acts only as its own actor: the user identifier, or
+  `actorFor($user)` when the `actor_resolver` service implements `SplitUserActorResolverInterface` (hosts whose
+  identifiers are e-mail addresses and whose refs are their own ids). An operation called for another actor gets the
+  `allow_unauthenticated` rule (off: denied); the reserved `system` actor is never bound to a user. The mapping comes
+  from your trusted resolver, never from request data; keep `current()` and `actorFor()` in agreement.
 - `allow_unauthenticated` exists for demos only (`canForActor()` with the given actor); never enable it in production.
 - **Trusted channels.** `SplitContext::host($actor)` and `SplitContext::console($actor)` are trusted: the default
   checker treats host and console code as able to manage ledgers and members, and the actor you pass is taken as is.
