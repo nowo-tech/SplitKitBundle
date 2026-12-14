@@ -6,6 +6,8 @@ namespace Nowo\SplitKitBundle\Tests\Unit\Infrastructure;
 
 use ArrayObject;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Driver\AbstractException;
+use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Platforms\MySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Nowo\SplitKitBundle\Infrastructure\Dbal\AfterCommit\AfterCommitBoundaryListener;
@@ -14,6 +16,7 @@ use Nowo\SplitKitBundle\Infrastructure\Dbal\DbalWriteRunner;
 use Nowo\SplitKitBundle\Tests\Fixtures\RecordingLogger;
 use Nowo\TransactionContract\TransactionRunnerInterface;
 use Nowo\TransactionDoctrine\WriteUnit\WriteUnitInterface;
+use PDO;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -108,6 +111,44 @@ final class AfterCommitTest extends TestCase
     }
 
     #[Test]
+    public function aDriverTransactionDbalDoesNotCountRunsTheUnitOneLevelDeeper(): void
+    {
+        // PDO reports the open transaction: no SET TRANSACTION at all.
+        $pdo = new PDO('sqlite::memory:');
+        $pdo->beginTransaction();
+        $statements = [];
+        /** @var ArrayObject<int, int> $depths */
+        $depths = new ArrayObject();
+        $this->runner($this->connection(new MySQLPlatform(), false, $statements, $pdo), null, $depths)->write(static fn (): int => 1);
+        self::assertSame([], $statements);
+        self::assertSame([1, 2], $depths->getArrayCopy());
+
+        // Another driver: the server refuses SET TRANSACTION with error 1568.
+        $refused = $this->connection(new MySQLPlatform(), false, $statements, null, self::driverException(1568));
+        /** @var ArrayObject<int, int> $depths */
+        $depths = new ArrayObject();
+        self::assertSame(7, $this->runner($refused, null, $depths)->write(static fn (): int => 7));
+        self::assertSame([1, 2], $depths->getArrayCopy());
+
+        // A PDO connection without a transaction keeps the READ COMMITTED path.
+        /** @var ArrayObject<int, int> $depths */
+        $depths = new ArrayObject();
+        $this->runner($this->connection(new MySQLPlatform(), false, $statements, new PDO('sqlite::memory:')), null, $depths)->write(static fn (): int => 1);
+        self::assertSame(['SET TRANSACTION ISOLATION LEVEL READ COMMITTED'], $statements);
+        self::assertSame([1], $depths->getArrayCopy());
+    }
+
+    #[Test]
+    public function anyOtherFailureOfSetTransactionIsThrown(): void
+    {
+        $statements = [];
+        $failing    = $this->connection(new MySQLPlatform(), false, $statements, null, self::driverException(2006));
+
+        $this->expectException(DriverException::class);
+        $this->runner($failing)->write(static fn (): int => 1);
+    }
+
+    #[Test]
     public function afterCommitRunsAtOnceWithoutAnObservedHostTransaction(): void
     {
         $ran  = 0;
@@ -126,7 +167,10 @@ final class AfterCommitTest extends TestCase
         self::assertSame(0, $queue->heldCount());
     }
 
-    private function runner(Connection $connection, ?AfterCommitQueue $queue = null): DbalWriteRunner
+    /**
+     * @param ArrayObject<int, int>|null $depths receives the nesting depth of every transaction run
+     */
+    private function runner(Connection $connection, ?AfterCommitQueue $queue = null, ?ArrayObject $depths = null): DbalWriteRunner
     {
         $unit = new class implements WriteUnitInterface {
             public function run(callable $work): mixed
@@ -134,10 +178,24 @@ final class AfterCommitTest extends TestCase
                 return $work(1, null);
             }
         };
-        $transactions = new class implements TransactionRunnerInterface {
+        $transactions = new class($depths ?? new ArrayObject()) implements TransactionRunnerInterface {
+            private int $depth = 0;
+
+            /**
+             * @param ArrayObject<int, int> $runs
+             */
+            public function __construct(private readonly ArrayObject $runs)
+            {
+            }
+
             public function run(callable $operation): mixed
             {
-                return $operation();
+                $this->runs[] = ++$this->depth;
+                try {
+                    return $operation();
+                } finally {
+                    --$this->depth;
+                }
             }
         };
 
@@ -149,19 +207,28 @@ final class AfterCommitTest extends TestCase
      *
      * @param-out list<string> $statements
      */
-    private function connection(MySQLPlatform|PostgreSQLPlatform $platform, bool $inTransaction, array &$statements = []): Connection
+    private function connection(MySQLPlatform|PostgreSQLPlatform $platform, bool $inTransaction, array &$statements = [], ?object $native = null, ?DriverException $failure = null): Connection
     {
         $statements = [];
         $connection = $this->createMock(Connection::class);
         $connection->method('getDatabasePlatform')->willReturn($platform);
         $connection->method('isTransactionActive')->willReturn($inTransaction);
-        $connection->method('getNativeConnection')->willReturn(new stdClass());
-        $connection->method('executeStatement')->willReturnCallback(static function (string $sql) use (&$statements): int {
+        $connection->method('getNativeConnection')->willReturn($native ?? new stdClass());
+        $connection->method('executeStatement')->willReturnCallback(static function (string $sql) use (&$statements, $failure): int {
+            if ($failure instanceof DriverException) {
+                throw $failure;
+            }
             $statements[] = $sql;
 
             return 0;
         });
 
         return $connection;
+    }
+
+    private static function driverException(int $code): DriverException
+    {
+        return new DriverException(new class('Refused.', 'HY000', $code) extends AbstractException {
+        }, null);
     }
 }

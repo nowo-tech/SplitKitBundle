@@ -199,6 +199,88 @@ final class HostTransactionTest extends TestCase
     }
 
     #[Test]
+    public function workOfAHostSavepointRolledBackAloneIsDropped(): void
+    {
+        $connection = $this->connection();
+        $ref        = $this->h->trip();
+        $events     = count($this->h->events->events);
+        $audits     = count($this->h->audit->records);
+        $connection->beginTransaction();
+        // The host's own nested part (DBAL savepoint), rolled back alone; the outer transaction commits.
+        $connection->beginTransaction();
+        $this->h->expense($ref, 'alice', 300, 'alice', 'bob', 'carol');
+        $connection->rollBack();
+        $connection->commit();
+        (new AfterCommitBoundaryListener($this->queue()))->onBoundary();
+
+        self::assertSame(['alice' => 0, 'bob' => 0, 'carol' => 0], $this->h->nets($ref));
+        self::assertCount($events, $this->h->events->events, 'Events of a rolled-back savepoint were dispatched.');
+        self::assertCount($audits, $this->h->audit->records, 'Audit of a rolled-back savepoint was recorded.');
+        self::assertSame(0, $this->queue()->heldCount());
+    }
+
+    #[Test]
+    public function aRawHostSavepointKeepsTheWorkHeldBeforeIt(): void
+    {
+        $connection = $this->connection();
+        $ref        = $this->h->trip();
+        $audits     = count($this->h->audit->records);
+        $connection->beginTransaction();
+        $this->h->expense($ref, 'alice', 300, 'alice', 'bob', 'carol');
+        $connection->executeStatement('SAVEPOINT host_part');
+        $this->h->expense($ref, 'bob', 60, 'alice', 'bob', 'carol');
+        $connection->executeStatement('ROLLBACK TO SAVEPOINT host_part');
+        $connection->commit();
+        (new AfterCommitBoundaryListener($this->queue()))->onBoundary();
+
+        self::assertSame(['alice' => 200, 'bob' => -100, 'carol' => -100], $this->h->nets($ref));
+        self::assertCount($audits + 1, $this->h->audit->records);
+        self::assertSame(0, $this->queue()->heldCount());
+    }
+
+    #[Test]
+    public function aReleasedSavepointKeepsItsWorkWhenALaterOneRollsBack(): void
+    {
+        $connection = $this->connection();
+        $ref        = $this->h->trip();
+        $audits     = count($this->h->audit->records);
+        $connection->beginTransaction();
+        $connection->beginTransaction();
+        $this->h->expense($ref, 'alice', 300, 'alice', 'bob', 'carol');
+        $connection->commit();
+        // The same DBAL savepoint name again, rolled back: the released part above stays.
+        $connection->beginTransaction();
+        $this->h->expense($ref, 'bob', 60, 'alice', 'bob', 'carol');
+        $connection->rollBack();
+        $connection->commit();
+        (new AfterCommitBoundaryListener($this->queue()))->onBoundary();
+
+        self::assertSame(['alice' => 200, 'bob' => -100, 'carol' => -100], $this->h->nets($ref));
+        self::assertCount($audits + 1, $this->h->audit->records);
+        self::assertSame(0, $this->queue()->heldCount());
+    }
+
+    #[Test]
+    public function committedWorkSurvivesAReconnectBeforeTheDrain(): void
+    {
+        $connection = $this->connection();
+        $ref        = $this->h->trip();
+        $audits     = count($this->h->audit->records);
+        $connection->beginTransaction();
+        $this->h->expense($ref, 'alice', 300, 'alice', 'bob', 'carol');
+        $connection->commit();
+        // The host closes the connection (or DBAL reconnects) before anything drains (QSA-v2-1).
+        $connection->close();
+        gc_collect_cycles();
+        self::assertSame(1, $this->queue()->heldCount());
+
+        (new AfterCommitBoundaryListener($this->queue()))->onBoundary();
+
+        self::assertCount($audits + 1, $this->h->audit->records);
+        self::assertSame(0, $this->queue()->heldCount());
+    }
+
+    #[Test]
     public function aRefusedOperationLeavesTheHostTransactionUsable(): void
     {
         $connection = $this->connection();

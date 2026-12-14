@@ -7,6 +7,7 @@ namespace Nowo\SplitKitBundle\Tests\Support;
 use Doctrine\Common\EventManager;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Driver\Middleware;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\MariaDBPlatform;
@@ -64,15 +65,18 @@ final class TestDatabase
     }
 
     /**
-     * A new connection; with `$afterCommit`, through the bundle's after-commit middleware (as DoctrineBundle wires it).
+     * A new connection; with `$afterCommit`, through the bundle's after-commit middleware (as DoctrineBundle wires it),
+     * around an optional `$inner` middleware.
      */
-    public static function connection(?AfterCommitQueue $afterCommit = null): Connection
+    public static function connection(?AfterCommitQueue $afterCommit = null, ?Middleware $inner = null): Connection
     {
-        $params = (new DsnParser(['mysql' => 'pdo_mysql', 'pgsql' => 'pdo_pgsql', 'sqlite' => 'pdo_sqlite']))->parse(self::url());
-        $config = new DbalConfiguration();
+        $params      = (new DsnParser(['mysql' => 'pdo_mysql', 'pgsql' => 'pdo_pgsql', 'sqlite' => 'pdo_sqlite']))->parse(self::url());
+        $config      = new DbalConfiguration();
+        $middlewares = $inner instanceof Middleware ? [$inner] : [];
         if ($afterCommit instanceof AfterCommitQueue) {
-            $config->setMiddlewares([new AfterCommitMiddleware($afterCommit)]);
+            $middlewares[] = new AfterCommitMiddleware($afterCommit);
         }
+        $config->setMiddlewares($middlewares);
 
         return DriverManager::getConnection($params, $config);
     }

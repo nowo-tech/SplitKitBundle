@@ -7,11 +7,13 @@ namespace Nowo\SplitKitBundle\Infrastructure\Dbal;
 use Closure;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception as DbalException;
+use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Nowo\SplitKitBundle\Domain\Port\WriteRunnerInterface;
 use Nowo\SplitKitBundle\Infrastructure\Dbal\AfterCommit\AfterCommitQueue;
 use Nowo\TransactionContract\TransactionRunnerInterface;
 use Nowo\TransactionDoctrine\WriteUnit\WriteUnitInterface;
+use PDO;
 
 use function is_object;
 
@@ -25,7 +27,9 @@ use function is_object;
  * On MySQL / MariaDB a unit that opens its own transaction runs it at READ COMMITTED (`SET TRANSACTION`, next
  * transaction only): its plain reads after the ledger row lock see the latest committed rows (only ever written
  * under that lock) without locking anything, so writers of different ledgers never wait for each other (QSA-1). A
- * unit nested in a host transaction keeps the host's level and uses locking reads.
+ * unit nested in a host transaction keeps the host's level and uses locking reads. So does a unit that finds a driver
+ * transaction DBAL does not count (PDO `inTransaction()`, or MySQL error 1568 to `SET TRANSACTION`, e.g. under
+ * dama/doctrine-test-bundle): it runs one level deeper instead of changing the isolation level.
  *
  * {@see afterCommit()} holds events and audit when the unit joined a host transaction (REQ-ARCH-001 rule 7), through
  * the {@see AfterCommitQueue} of the connection's middleware: dropped if the host rolls back, run after its commit once
@@ -34,6 +38,9 @@ use function is_object;
  */
 final readonly class DbalWriteRunner implements WriteRunnerInterface
 {
+    /** MySQL / MariaDB `ER_CANT_CHANGE_TX_CHARACTERISTICS`: "Transaction characteristics can't be changed while a transaction is in progress". */
+    private const TRANSACTION_IN_PROGRESS = 1568;
+
     /**
      * @param WriteUnitInterface $writeUnit the bundle's write unit
      * @param TransactionRunnerInterface $transactions `DoctrineTransactionRunner::forConnection()` on the same connection
@@ -58,11 +65,14 @@ final readonly class DbalWriteRunner implements WriteRunnerInterface
 
         // @igor-ignore - the write unit only calls the closure (once per attempt) and keeps nothing.
         return $this->writeUnit->run(function () use ($work): mixed {
-            if (!$this->connection->isTransactionActive() && $this->isMySql()) {
-                $this->connection->executeStatement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+            if ($this->connection->isTransactionActive() || !$this->isMySql() || (!$this->driverTransactionOpen() && $this->readCommitted())) {
+                return $this->transactions->run($work);
             }
 
-            return $this->transactions->run($work);
+            // A driver transaction DBAL does not know about is open (a test wrapper such as dama/doctrine-test-bundle
+            // keeps one per test and turns DBAL's transactions into savepoints): its isolation level cannot change, so
+            // the unit runs one level deeper, with locking reads, exactly like inside a host transaction.
+            return $this->transactions->run(fn (): mixed => $this->transactions->run($work));
         });
     }
 
@@ -81,6 +91,38 @@ final readonly class DbalWriteRunner implements WriteRunnerInterface
         }
         $this->afterCommit?->drain();
         $work();
+    }
+
+    /**
+     * Whether the native connection reports an open transaction DBAL does not count (PDO only; other drivers answer
+     * MySQL error 1568 to `SET TRANSACTION`, see {@see readCommitted()}).
+     */
+    private function driverTransactionOpen(): bool
+    {
+        $native = $this->connection->getNativeConnection();
+
+        return $native instanceof PDO && $native->inTransaction();
+    }
+
+    /**
+     * Sets READ COMMITTED for the next transaction. False when the server refuses because a transaction is already in
+     * progress (MySQL / MariaDB error 1568: a driver transaction DBAL does not count); any other failure is thrown.
+     *
+     * @throws DbalException
+     */
+    private function readCommitted(): bool
+    {
+        try {
+            $this->connection->executeStatement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+        } catch (DriverException $e) {
+            if ($e->getCode() === self::TRANSACTION_IN_PROGRESS) {
+                return false;
+            }
+
+            throw $e;
+        }
+
+        return true;
     }
 
     /**
