@@ -11,7 +11,9 @@ use Symfony\Contracts\Service\ResetInterface;
 use Throwable;
 use WeakMap;
 
+use function array_filter;
 use function array_slice;
+use function array_values;
 use function count;
 use function spl_object_id;
 
@@ -100,12 +102,14 @@ final class AfterCommitQueue implements ResetInterface
     }
 
     /**
-     * A savepoint was set (`SAVEPOINT name`): work held from now on belongs to it.
+     * A savepoint was set (`SAVEPOINT name`): work held from now on belongs to it. An existing savepoint of the same
+     * name is replaced (MySQL deletes it; on PostgreSQL the older one is shadowed and no longer tracked).
      */
     public function savepointSet(object $nativeConnection, string $name): void
     {
+        $stack = array_values(array_filter($this->savepoints[$nativeConnection] ?? [], static fn (array $savepoint): bool => $savepoint[0] !== $name));
         // @igor-ignore - weak per-connection savepoint stack of the open transaction, emptied at its commit or rollback.
-        $this->savepoints[$nativeConnection] = [...($this->savepoints[$nativeConnection] ?? []), [$name, count($this->pending[$nativeConnection] ?? [])]];
+        $this->savepoints[$nativeConnection] = [...$stack, [$name, count($this->pending[$nativeConnection] ?? [])]];
     }
 
     /**

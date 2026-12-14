@@ -261,6 +261,29 @@ final class HostTransactionTest extends TestCase
     }
 
     #[Test]
+    public function quotedSavepointNamesKeepTheirCaseOnPostgreSql(): void
+    {
+        $connection = $this->connection();
+        if (TestDatabase::family($connection) !== 'postgresql') {
+            self::markTestSkipped('Double-quoted savepoint names are case-sensitive on PostgreSQL only.');
+        }
+        $ref    = $this->h->trip();
+        $audits = count($this->h->audit->records);
+        $connection->beginTransaction();
+        $connection->executeStatement('SAVEPOINT "A"');
+        $this->h->expense($ref, 'alice', 300, 'alice', 'bob', 'carol');
+        $connection->executeStatement('SAVEPOINT "a"');
+        $this->h->expense($ref, 'bob', 60, 'alice', 'bob', 'carol');
+        $connection->executeStatement('ROLLBACK TO SAVEPOINT "A"');
+        $connection->commit();
+        (new AfterCommitBoundaryListener($this->queue()))->onBoundary();
+
+        self::assertSame(['alice' => 0, 'bob' => 0, 'carol' => 0], $this->h->nets($ref));
+        self::assertCount($audits, $this->h->audit->records, 'Audit of a rolled-back savepoint was recorded.');
+        self::assertSame(0, $this->queue()->heldCount());
+    }
+
+    #[Test]
     public function committedWorkSurvivesAReconnectBeforeTheDrain(): void
     {
         $connection = $this->connection();

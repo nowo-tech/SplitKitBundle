@@ -36,8 +36,9 @@ the HTTP channel, host-shaped refs in the contract test kit, the right `sumMinor
 ### US-03 — Test wrappers with an open driver transaction (Priority: P1)
 
 - **Given** a driver transaction DBAL does not count (dama/doctrine-test-bundle), **when** the bundle writes on MySQL /
-  MariaDB, **then** no `SET TRANSACTION` is sent (PDO `inTransaction()`, or error 1568 tolerated from other drivers) and
-  the unit runs one level deeper with locking reads; any other failure of `SET TRANSACTION` is thrown.
+  MariaDB with PDO, **then** no `SET TRANSACTION` is sent (`inTransaction()`) and the unit runs one level deeper with
+  locking reads. On a driver that cannot report it, error 1568 refuses the write with a `LogicException` (never an
+  implicit commit of the foreign transaction); any other failure of `SET TRANSACTION` is thrown.
 
 ### US-04 — Reads a form needs (Priority: P2)
 

@@ -18,7 +18,9 @@ No breaking change and no schema change.
   (for example by never wrapping bundle calls in savepoints), you can drop the workaround: events and audit of units
   inside a savepoint you roll back are now dropped. Send raw savepoint statements with `executeStatement()` (or use
   DBAL's nesting) so the middleware sees them ([CONCURRENCY.md](CONCURRENCY.md#host-options)).
-- **dama/doctrine-test-bundle (or similar)**: no change needed; remove any workaround for MySQL error 1568.
+- **dama/doctrine-test-bundle (or similar)**: no change needed with a PDO driver; remove any workaround for MySQL error
+  1568. Listeners now run for writes the test later rolls back. With mysqli, a transaction opened behind DBAL's back
+  makes the write fail with a `LogicException` (before: error 1568).
 - **E-mail identifiers**: implement `SplitUserActorResolverInterface` on your `actor_resolver` service to use the HTTP
   channel (`SplitContext::http()`, the `SPLIT_*` voter) instead of `SplitContext::host()`
   ([USAGE.md](USAGE.md#contexts-who-is-calling)). A resolver that only implements `SplitActorResolverInterface` keeps

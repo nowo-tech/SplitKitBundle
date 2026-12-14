@@ -121,7 +121,8 @@ final class SavepointTrackingTest extends TestCase
     public static function statements(): iterable
     {
         yield 'DBAL' => ['SAVEPOINT DOCTRINE_2', 'ROLLBACK TO SAVEPOINT DOCTRINE_2'];
-        yield 'lower case, quoted' => ['savepoint "Host_Part"', 'rollback work to "host_part";'];
+        yield 'unquoted, any case' => ['savepoint Host_Part', 'rollback work to host_part;'];
+        yield 'double-quoted, same case' => ['savepoint "Host_Part"', 'rollback to savepoint "Host_Part"'];
         yield 'MySQL back-ticks' => ['SAVEPOINT `p1`', '  ROLLBACK TO p1'];
     }
 
@@ -161,6 +162,42 @@ final class SavepointTrackingTest extends TestCase
         $queue->drain();
 
         self::assertSame(['released'], $this->ran->getArrayCopy());
+    }
+
+    #[Test]
+    public function doubleQuotedNamesKeepTheirCase(): void
+    {
+        // QSA-2-I1: "A" and "a" are two savepoints on PostgreSQL; rolling back to "A" undoes both units.
+        $queue                 = new AfterCommitQueue();
+        [$connection, $native] = $this->driver($queue);
+        $connection->exec('SAVEPOINT "A"');
+        $this->hold($queue, $native, 'first unit');
+        $connection->exec('SAVEPOINT "a"');
+        $this->hold($queue, $native, 'second unit');
+        $connection->exec('ROLLBACK TO SAVEPOINT "A"');
+        $connection->commit();
+        $queue->drain();
+
+        self::assertSame([], $this->ran->getArrayCopy());
+    }
+
+    #[Test]
+    public function aSavepointSetAgainReplacesTheOldOne(): void
+    {
+        // QSA-2-I2: MySQL deletes a savepoint set again under the same name; once the new one is released, a rollback
+        // to that name (an error on MySQL) must not drop the work held after the old one.
+        $queue  = new AfterCommitQueue();
+        $native = new stdClass();
+        $queue->savepointSet($native, 'p');
+        $this->hold($queue, $native, 'first');
+        $queue->savepointSet($native, 'p');
+        $this->hold($queue, $native, 'second');
+        $queue->savepointReleased($native, 'p');
+        $queue->rolledBackToSavepoint($native, 'p');
+        $queue->committed($native);
+        $queue->drain();
+
+        self::assertSame(['first', 'second'], $this->ran->getArrayCopy());
     }
 
     private function hold(AfterCommitQueue $queue, object $native, string $label): void

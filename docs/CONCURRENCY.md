@@ -38,9 +38,11 @@ own transaction, and when the database refuses a write because of a lock conflic
 2. Inside one transaction (`WriteRunnerInterface`, transaction-doctrine `WriteUnit` around
    `DoctrineTransactionRunner::forConnection()` on `doctrine.connection`):
    0. on MySQL / MariaDB, when the unit opens its own transaction: `SET TRANSACTION ISOLATION LEVEL READ COMMITTED`
-      (see below). When a driver transaction DBAL does not count is already open (a test wrapper such as
-      dama/doctrine-test-bundle: PDO `inTransaction()`, or MySQL error 1568 from another driver), the isolation level
-      cannot change: the unit runs one level deeper instead, with locking reads, exactly as inside a host transaction;
+      (see below). When a PDO transaction DBAL does not count is already open (`inTransaction()`: a test wrapper such
+      as dama/doctrine-test-bundle), the isolation level cannot change: the unit runs one level deeper instead, with
+      locking reads, exactly as inside a host transaction. On a driver that cannot report it (mysqli), MySQL answers
+      error 1568 and the write is refused with a `LogicException`: DBAL's `START TRANSACTION` would otherwise commit the
+      foreign transaction implicitly;
    1. **lock the ledger row** (`SELECT … FOR UPDATE`); a ledger being purged answers `SPLIT_001`; read the clock
       (after the lock, so the facts of one ledger get timestamps in commit order);
    2. look up the idempotency record (a replay returns the stored result now);
@@ -142,7 +144,11 @@ these codes with 409 (or 503), `Retry-After` and `X-Conflict-Code`.
   connection (DBAL's nested levels and raw statements sent with `executeStatement()`). A rollback to a savepoint drops
   the events and audit of every unit that ran since that savepoint was set; work held before it, and work of a
   savepoint released earlier, is kept. Savepoint statements sent through `executeQuery()` or a prepared statement with
-  parameters are not seen; use `executeStatement()` or DBAL's nesting.
+  parameters are not seen; use `executeStatement()` or DBAL's nesting. Unquoted (and MySQL back-ticked) names are
+  compared case-insensitively, double-quoted ones as written (PostgreSQL); on SQLite and MySQL, where quoted names are
+  case-insensitive too, never use two names that differ only in case. Setting a name again replaces the tracked
+  savepoint (MySQL deletes the old one; on PostgreSQL the shadowed older one is no longer tracked after the new one is
+  released): do not reuse a savepoint name you may roll back to later.
 - **Close or reconnect**: committed work is kept by the DBAL connection, not by its native handle, so a
   `Connection::close()` (or DBAL's reconnect) before the drain does not lose it. Work of a transaction still open when
   the connection closes is dropped with it (the server rolled the transaction back).
@@ -150,9 +156,12 @@ these codes with 409 (or 503), `Retry-After` and `X-Conflict-Code`.
   writes for several actors runs the earlier unit's events inside the next unit's call, at its drain). Take the actor
   from the event (`SplitLedgerEvent::$actor`, `$channel`) or the audit record, never from the current security token or
   a "current actor" service.
-- **Test wrappers** that keep a driver transaction open (dama/doctrine-test-bundle): supported, see step 0 of
-  [How a write unit runs](#how-a-write-unit-runs). Events and audit run right after each unit (DBAL is back at level 0).
-  A driver transaction opened behind DBAL's back without such a wrapper is not supported (DBAL's own begin fails).
+- **Test wrappers** that keep a PDO transaction open (dama/doctrine-test-bundle): supported, see step 0 of
+  [How a write unit runs](#how-a-write-unit-runs). Events and audit run right after each unit (DBAL is back at level 0),
+  so **listeners see events for writes the test later rolls back** with the wrapper's transaction: a listener that
+  writes elsewhere (a file, a queue, another connection) keeps those effects. A transaction opened behind DBAL's back
+  without such a wrapper is not supported: with PDO, DBAL's own begin fails ("There is already an active
+  transaction"); with mysqli the write is refused with a `LogicException` (error 1568).
 - **Another connection**: the bundle commits on its own; make your side idempotent (the bundle's operations are).
 - Messenger: do not wrap a handler that calls the bundle in `doctrine_transaction` middleware if you want replays:
   inside an outer transaction the unit runs once, nested, without replay.
@@ -172,7 +181,7 @@ these codes with 409 (or 503), `Retry-After` and `X-Conflict-Code`.
   commit (not an inner one); a rollback of the host's own nested level (DBAL or raw savepoint) drops only the work
   held since it, a released savepoint keeps its work; committed work survives a close before the drain; held work is
   dropped at the boundary; a refused operation leaves the host transaction usable.
-- `TestWrapperTransactionTest`: a driver transaction DBAL does not count (like dama/doctrine-test-bundle): no
+- `TestWrapperTransactionTest`: a PDO transaction DBAL does not count (like dama/doctrine-test-bundle): no
   `SET TRANSACTION` (MySQL error 1568), the units run nested and the balances stay exact.
 - `DbalSplitOperationsTest` / `DbalQueriesAndMaintenanceTest`: every application test again on DBAL, including a
   write between the lookup and the lock that sees the purge, and partial erasure / purge runs.

@@ -10,6 +10,7 @@ use Doctrine\DBAL\Driver\AbstractException;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Platforms\MySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use LogicException;
 use Nowo\SplitKitBundle\Infrastructure\Dbal\AfterCommit\AfterCommitBoundaryListener;
 use Nowo\SplitKitBundle\Infrastructure\Dbal\AfterCommit\AfterCommitQueue;
 use Nowo\SplitKitBundle\Infrastructure\Dbal\DbalWriteRunner;
@@ -123,19 +124,30 @@ final class AfterCommitTest extends TestCase
         self::assertSame([], $statements);
         self::assertSame([1, 2], $depths->getArrayCopy());
 
-        // Another driver: the server refuses SET TRANSACTION with error 1568.
-        $refused = $this->connection(new MySQLPlatform(), false, $statements, null, self::driverException(1568));
-        /** @var ArrayObject<int, int> $depths */
-        $depths = new ArrayObject();
-        self::assertSame(7, $this->runner($refused, null, $depths)->write(static fn (): int => 7));
-        self::assertSame([1, 2], $depths->getArrayCopy());
-
         // A PDO connection without a transaction keeps the READ COMMITTED path.
         /** @var ArrayObject<int, int> $depths */
         $depths = new ArrayObject();
         $this->runner($this->connection(new MySQLPlatform(), false, $statements, new PDO('sqlite::memory:')), null, $depths)->write(static fn (): int => 1);
         self::assertSame(['SET TRANSACTION ISOLATION LEVEL READ COMMITTED'], $statements);
         self::assertSame([1], $depths->getArrayCopy());
+    }
+
+    #[Test]
+    public function error1568OnADriverThatCannotReportItRefusesTheWrite(): void
+    {
+        // Not PDO (mysqli): DBAL's START TRANSACTION would implicitly commit the foreign transaction (QSA-2-L1).
+        $statements = [];
+        $refused    = $this->connection(new MySQLPlatform(), false, $statements, null, self::driverException(1568));
+        /** @var ArrayObject<int, int> $depths */
+        $depths = new ArrayObject();
+        try {
+            $this->runner($refused, null, $depths)->write(static fn (): int => 7);
+            self::fail('A foreign transaction was accepted.');
+        } catch (LogicException $e) {
+            self::assertStringContainsString('MySQL error 1568', $e->getMessage());
+            self::assertInstanceOf(DriverException::class, $e->getPrevious());
+        }
+        self::assertSame([], $depths->getArrayCopy());
     }
 
     #[Test]

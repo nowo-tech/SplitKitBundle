@@ -18,15 +18,17 @@ under test wrappers that keep a transaction open, plus host-adoption additions. 
   the events and audit of bundle writes that were never stored. `AfterCommitConnection` now reports `SAVEPOINT`,
   `RELEASE SAVEPOINT` and `ROLLBACK TO SAVEPOINT` to `AfterCommitQueue`, which drops the work held since the savepoint
   rolled back to and keeps work held before it or in a released savepoint (tests on SQLite, MySQL 8.4 / 9.7, MariaDB
-  11.4, PostgreSQL 17).
+  11.4, PostgreSQL 17). Double-quoted savepoint names keep their case; a name set again replaces the old savepoint.
 - **Committed after-commit work lost on a reconnect (QSA-v2-1).** Committed work was keyed weakly by the native
   connection: a `Connection::close()` or a reconnect before the drain dropped it silently. It is now kept by the DBAL
   connection until the drain or the boundary.
 - **MySQL error 1568 under a test wrapper.** The write runner sent `SET TRANSACTION ISOLATION LEVEL READ COMMITTED`
   whenever DBAL saw no transaction, so a wrapper that keeps a driver transaction open (dama/doctrine-test-bundle) failed
   with "Transaction characteristics can't be changed while a transaction is in progress". The runner now detects that
-  transaction (PDO `inTransaction()`, or error 1568 from another driver) and runs the unit one level deeper with locking
-  reads, as inside a host transaction, instead of changing the isolation level. Any other failure is still thrown.
+  transaction (PDO `inTransaction()`) and runs the unit one level deeper with locking reads, as inside a host
+  transaction, instead of changing the isolation level. On a driver that cannot report it (mysqli), error 1568 refuses
+  the write with a clear `LogicException` (DBAL's `START TRANSACTION` would commit the foreign transaction). Any other
+  failure is still thrown. Under such a wrapper, listeners see events for writes the test later rolls back.
 - **`EXACT_SUM_MISMATCH` parameters.** With a part above the total, `sumMinor` held that part instead of the sum of all
   parts. It is now always the sum (saturated at `PHP_INT_MAX`).
 

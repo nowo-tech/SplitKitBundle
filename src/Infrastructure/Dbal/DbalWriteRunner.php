@@ -9,6 +9,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception as DbalException;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
+use LogicException;
 use Nowo\SplitKitBundle\Domain\Port\WriteRunnerInterface;
 use Nowo\SplitKitBundle\Infrastructure\Dbal\AfterCommit\AfterCommitQueue;
 use Nowo\TransactionContract\TransactionRunnerInterface;
@@ -27,9 +28,10 @@ use function is_object;
  * On MySQL / MariaDB a unit that opens its own transaction runs it at READ COMMITTED (`SET TRANSACTION`, next
  * transaction only): its plain reads after the ledger row lock see the latest committed rows (only ever written
  * under that lock) without locking anything, so writers of different ledgers never wait for each other (QSA-1). A
- * unit nested in a host transaction keeps the host's level and uses locking reads. So does a unit that finds a driver
- * transaction DBAL does not count (PDO `inTransaction()`, or MySQL error 1568 to `SET TRANSACTION`, e.g. under
- * dama/doctrine-test-bundle): it runs one level deeper instead of changing the isolation level.
+ * unit nested in a host transaction keeps the host's level and uses locking reads. So does a unit that finds a PDO
+ * transaction DBAL does not count (`inTransaction()`, e.g. under dama/doctrine-test-bundle): it runs one level deeper
+ * instead of changing the isolation level. On another driver such a transaction (MySQL error 1568) refuses the write
+ * with a LogicException instead of letting `START TRANSACTION` commit it implicitly.
  *
  * {@see afterCommit()} holds events and audit when the unit joined a host transaction (REQ-ARCH-001 rule 7), through
  * the {@see AfterCommitQueue} of the connection's middleware: dropped if the host rolls back, run after its commit once
@@ -65,14 +67,18 @@ final readonly class DbalWriteRunner implements WriteRunnerInterface
 
         // @igor-ignore - the write unit only calls the closure (once per attempt) and keeps nothing.
         return $this->writeUnit->run(function () use ($work): mixed {
-            if ($this->connection->isTransactionActive() || !$this->isMySql() || (!$this->driverTransactionOpen() && $this->readCommitted())) {
+            if ($this->connection->isTransactionActive() || !$this->isMySql()) {
                 return $this->transactions->run($work);
             }
+            if ($this->driverTransactionOpen()) {
+                // A PDO transaction DBAL does not count is open (a test wrapper such as dama/doctrine-test-bundle keeps
+                // one per test and turns DBAL's transactions into savepoints): its isolation level cannot change, so
+                // the unit runs one level deeper, with locking reads, exactly like inside a host transaction.
+                return $this->transactions->run(fn (): mixed => $this->transactions->run($work));
+            }
+            $this->readCommitted();
 
-            // A driver transaction DBAL does not know about is open (a test wrapper such as dama/doctrine-test-bundle
-            // keeps one per test and turns DBAL's transactions into savepoints): its isolation level cannot change, so
-            // the unit runs one level deeper, with locking reads, exactly like inside a host transaction.
-            return $this->transactions->run(fn (): mixed => $this->transactions->run($work));
+            return $this->transactions->run($work);
         });
     }
 
@@ -94,8 +100,7 @@ final readonly class DbalWriteRunner implements WriteRunnerInterface
     }
 
     /**
-     * Whether the native connection reports an open transaction DBAL does not count (PDO only; other drivers answer
-     * MySQL error 1568 to `SET TRANSACTION`, see {@see readCommitted()}).
+     * Whether the native PDO connection reports an open transaction DBAL does not count.
      */
     private function driverTransactionOpen(): bool
     {
@@ -105,24 +110,24 @@ final readonly class DbalWriteRunner implements WriteRunnerInterface
     }
 
     /**
-     * Sets READ COMMITTED for the next transaction. False when the server refuses because a transaction is already in
-     * progress (MySQL / MariaDB error 1568: a driver transaction DBAL does not count); any other failure is thrown.
+     * Sets READ COMMITTED for the next transaction. MySQL / MariaDB error 1568 means a transaction DBAL does not count
+     * is open on a driver that cannot report it (not PDO): DBAL's `START TRANSACTION` would implicitly commit it, so
+     * the write is refused (QSA-2-L1). Any other failure is thrown as is.
      *
      * @throws DbalException
+     * @throws LogicException
      */
-    private function readCommitted(): bool
+    private function readCommitted(): void
     {
         try {
             $this->connection->executeStatement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
         } catch (DriverException $e) {
             if ($e->getCode() === self::TRANSACTION_IN_PROGRESS) {
-                return false;
+                throw new LogicException('Split kit cannot write: a transaction DBAL does not know about is open on the connection (MySQL error 1568) and the driver cannot report it. Open transactions through DBAL, or use a PDO driver with a test wrapper such as dama/doctrine-test-bundle.', 0, $e);
             }
 
             throw $e;
         }
-
-        return true;
     }
 
     /**
