@@ -8,10 +8,15 @@
     repository: 'https://github.com/nowo-tech/SplitKitBundle',
     translation_domain: false,
     locales: [],
-    auth: {login_route: 'demo_login', logout_route: 'demo_logout'},
+    auth: {login_route: 'demo_login'},
     nav: [
         {label: 'Weekend trip', route: 'demo_home'},
     ],
 } %}
+
+{#- Sign out is a POST with a CSRF token (the platform's user menu only has a GET link, so it gets no logout route). -#}
+{% block nowo_ui_demo_platform_header_end %}
+    {% if app.user %}{{ render(controller('App\\Controller\\DemoController::logoutForm')) }}{% endif %}
+{% endblock %}
 
 {% block nowo_ui_document_title %}{% block title %}Split Kit Bundle demo{% endblock %} — Symfony 8{% endblock %}

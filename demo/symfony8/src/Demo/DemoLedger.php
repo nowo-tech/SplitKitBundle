@@ -8,6 +8,7 @@ use Nowo\SplitKitBundle\Application\Input\ExpenseInput;
 use Nowo\SplitKitBundle\Application\Input\ParticipantInput;
 use Nowo\SplitKitBundle\Application\SplitContext;
 use Nowo\SplitKitBundle\Application\SplitOperations;
+use Nowo\SplitKitBundle\Application\SplitQueries;
 use Nowo\SplitKitBundle\Domain\Exception\LedgerNotFoundException;
 use Nowo\SplitKitBundle\Domain\Model\ActorRef;
 use Nowo\SplitKitBundle\Domain\Model\CurrencyCode;
@@ -31,10 +32,11 @@ final class DemoLedger
 
     private const SEED_KEY = 'demo-seed-expense-1';
 
-    /** Set once the data exists in this process (worker mode keeps the service alive across requests). */
-    private bool $ready = false;
-
-    public function __construct(private readonly SplitOperations $operations)
+    /**
+     * Stateless (FrankenPHP worker mode keeps this service alive): every request checks the database, nothing is
+     * memoised in the process.
+     */
+    public function __construct(private readonly SplitOperations $operations, private readonly SplitQueries $queries)
     {
     }
 
@@ -44,15 +46,15 @@ final class DemoLedger
     }
 
     /**
-     * Creates what is missing; does nothing after the first success in this process.
+     * Creates the demo ledger when it does not exist (checked on every request; one indexed read when it does).
      */
     public function ensure(): void
     {
-        if ($this->ready) {
-            return;
+        try {
+            $this->queries->ledger(self::ref(), SplitContext::console());
+        } catch (LedgerNotFoundException) {
+            $this->create();
         }
-        $this->create();
-        $this->ready = true;
     }
 
     /**
@@ -68,7 +70,6 @@ final class DemoLedger
             }
         }
         $this->create();
-        $this->ready = true;
     }
 
     private function create(): void

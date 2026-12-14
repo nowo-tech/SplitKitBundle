@@ -152,10 +152,10 @@ final class PlatformBranchesTest extends TestCase
         $at      = new DateTimeImmutable('2026-12-01 10:00:00');
         $ledger  = new SplitLedger('l', 'trip', 'EUR', 2, 'open', 1, $at, $at);
         $member  = new SplitMember('m', $ledger, 'alice', null, 'active', 0, $at, null, null);
-        $expense = new SplitExpense('e', $ledger, 1, 'active', 'alice', $at, null, null, null);
+        $expense = new SplitExpense('e', $ledger, 1, 'active', 'alice', $at, 2, null, null, null);
         $rev     = new SplitExpenseRevision(1, $expense, $member, 100, 'equal', null, null, null, 'alice', $at, null);
         $share   = new SplitExpenseShare('e', 1, $member, 1, 100);
-        $set     = new SplitSettlement('s', $ledger, $member, $member, 10, null, 'alice', $at, 'recorded', null, null, null);
+        $set     = new SplitSettlement('s', $ledger, $member, $member, 10, null, 'alice', $at, 3, 'recorded', null, null, null);
         $idem    = new SplitIdempotency('alice', 'record_settlement', 'k', $ledger, str_repeat('a', 64), 's', 2, $at);
 
         self::assertSame(['trip', 'alice', 'e', 100, 1, 's', 'k'], [$ledger->ledgerRef, $member->memberRef, $expense->id, $rev->totalMinor, $share->weight, $set->id, $idem->idemKey]);

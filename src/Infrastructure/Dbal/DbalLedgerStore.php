@@ -9,6 +9,7 @@ use DateTimeZone;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception as DbalException;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Nowo\SplitKitBundle\Domain\Exception\InvalidValueException;
 use Nowo\SplitKitBundle\Domain\Ledger\BalanceFacts;
@@ -44,8 +45,9 @@ use const SORT_STRING;
  * The ledger storage on the bundle tables through DBAL (contract sections 9–10). Locks: `SELECT … FOR UPDATE` on
  * MySQL / MariaDB / PostgreSQL (primary-key lookups: record locks, no gap locks); on SQLite the ledger lock is an
  * `UPDATE … SET revision = revision` that takes the database write lock, and the later reads need no row lock.
- * Locking reads always see the latest committed rows, also under REPEATABLE READ after an earlier snapshot read of
- * the host's transaction (F1). Never touches an entity manager. Stateless apart from the table names.
+ * The reads after the ledger lock are plain in a unit with its own transaction and locking (`FOR UPDATE`) in a unit
+ * nested in a host transaction, whose older REPEATABLE READ snapshot a plain read could see (F1, QSA-1). Never
+ * touches an entity manager. Stateless apart from the table names.
  */
 final readonly class DbalLedgerStore implements LedgerStoreInterface
 {
@@ -172,8 +174,8 @@ final readonly class DbalLedgerStore implements LedgerStoreInterface
     public function lockRevision(ExpenseId $expense, Revision $revision): ?ExpenseRevision
     {
         $rows = $this->revisionsOf(
-            $this->connection->fetchAllAssociative('SELECT * FROM ' . $this->revision . ' WHERE expense_id = ? AND revision = ?' . $this->forUpdate(), [$expense->value, $revision->value]),
-            $this->connection->fetchAllAssociative('SELECT * FROM ' . $this->share . ' WHERE expense_id = ? AND revision = ?' . $this->forUpdate(), [$expense->value, $revision->value]),
+            $this->connection->fetchAllAssociative('SELECT * FROM ' . $this->revision . ' WHERE expense_id = ? AND revision = ?' . $this->underLedgerLock(), [$expense->value, $revision->value]),
+            $this->connection->fetchAllAssociative('SELECT * FROM ' . $this->share . ' WHERE expense_id = ? AND revision = ?' . $this->underLedgerLock(), [$expense->value, $revision->value]),
         );
 
         return $rows[0] ?? null;
@@ -231,7 +233,7 @@ final readonly class DbalLedgerStore implements LedgerStoreInterface
     {
         $join = ' JOIN ' . $this->expense . " e ON e.id = r.expense_id AND e.current_revision = r.revision WHERE e.ledger_id = ? AND e.status = 'active'";
 
-        $lock = $this->forUpdate();
+        $lock = $this->underLedgerLock();
 
         return new BalanceFacts(
             $this->revisionsOf(
@@ -249,8 +251,8 @@ final readonly class DbalLedgerStore implements LedgerStoreInterface
      */
     public function hasFacts(LedgerId $ledger): bool
     {
-        return $this->connection->fetchOne('SELECT 1 FROM ' . $this->expense . ' WHERE ledger_id = ?' . $this->limit(1) . $this->forUpdate(), [$ledger->value]) !== false
-            || $this->connection->fetchOne('SELECT 1 FROM ' . $this->settlement . ' WHERE ledger_id = ?' . $this->limit(1) . $this->forUpdate(), [$ledger->value]) !== false;
+        return $this->connection->fetchOne('SELECT 1 FROM ' . $this->expense . ' WHERE ledger_id = ?' . $this->limit(1) . $this->underLedgerLock(), [$ledger->value]) !== false
+            || $this->connection->fetchOne('SELECT 1 FROM ' . $this->settlement . ' WHERE ledger_id = ?' . $this->limit(1) . $this->underLedgerLock(), [$ledger->value]) !== false;
     }
 
     /**
@@ -288,7 +290,7 @@ final readonly class DbalLedgerStore implements LedgerStoreInterface
      */
     public function lockMembers(LedgerId $ledger): array
     {
-        return array_map($this->memberOf(...), $this->connection->fetchAllAssociative('SELECT * FROM ' . $this->member . ' WHERE ledger_id = ? ORDER BY id' . $this->forUpdate(), [$ledger->value]));
+        return array_map($this->memberOf(...), $this->connection->fetchAllAssociative('SELECT * FROM ' . $this->member . ' WHERE ledger_id = ? ORDER BY id' . $this->underLedgerLock(), [$ledger->value]));
     }
 
     /**
@@ -298,7 +300,7 @@ final readonly class DbalLedgerStore implements LedgerStoreInterface
      */
     public function lockExpense(LedgerId $ledger, ExpenseId $expense): ?Expense
     {
-        $row = $this->connection->fetchAssociative('SELECT * FROM ' . $this->expense . ' WHERE id = ? AND ledger_id = ?' . $this->forUpdate(), [$expense->value, $ledger->value]);
+        $row = $this->connection->fetchAssociative('SELECT * FROM ' . $this->expense . ' WHERE id = ? AND ledger_id = ?' . $this->underLedgerLock(), [$expense->value, $ledger->value]);
 
         return $row === false ? null : $this->expenseOf($row);
     }
@@ -310,7 +312,7 @@ final readonly class DbalLedgerStore implements LedgerStoreInterface
      */
     public function lockSettlement(LedgerId $ledger, SettlementId $settlement): ?Settlement
     {
-        $row = $this->connection->fetchAssociative('SELECT * FROM ' . $this->settlement . ' WHERE id = ? AND ledger_id = ?' . $this->forUpdate(), [$settlement->value, $ledger->value]);
+        $row = $this->connection->fetchAssociative('SELECT * FROM ' . $this->settlement . ' WHERE id = ? AND ledger_id = ?' . $this->underLedgerLock(), [$settlement->value, $ledger->value]);
 
         return $row === false ? null : $this->settlementOf($row);
     }
@@ -323,7 +325,7 @@ final readonly class DbalLedgerStore implements LedgerStoreInterface
     public function findIdempotency(LedgerId $ledger, ActorRef $actor, OperationName $operation, IdempotencyKey $key): ?IdempotencyRecord
     {
         $row = $this->connection->fetchAssociative(
-            'SELECT * FROM ' . $this->idempotency . ' WHERE ledger_id = ? AND actor_ref = ? AND operation = ? AND idem_key = ?' . $this->forUpdate(),
+            'SELECT * FROM ' . $this->idempotency . ' WHERE ledger_id = ? AND actor_ref = ? AND operation = ? AND idem_key = ?' . $this->underLedgerLock(),
             [$ledger->value, $actor->value, $operation->value, $key->value],
         );
         if ($row === false) {
@@ -347,11 +349,12 @@ final readonly class DbalLedgerStore implements LedgerStoreInterface
      *
      * @throws DbalException
      */
-    public function hasRecordedSettlementSince(LedgerId $ledger, DateTimeImmutable $since): bool
+    public function hasRecordedSettlementAfter(LedgerId $ledger, int $ledgerRevision): bool
     {
         return $this->connection->fetchOne(
-            'SELECT 1 FROM ' . $this->settlement . " WHERE ledger_id = ? AND status = 'recorded' AND recorded_at >= ?" . $this->limit(1) . $this->forUpdate(),
-            [$ledger->value, self::format($since)],
+            'SELECT 1 FROM ' . $this->settlement . " WHERE ledger_id = ? AND status = 'recorded' AND ledger_revision > ?" . $this->limit(1) . $this->underLedgerLock(),
+            [$ledger->value, $ledgerRevision],
+            [ParameterType::STRING, ParameterType::INTEGER],
         ) !== false;
     }
 
@@ -417,7 +420,7 @@ final readonly class DbalLedgerStore implements LedgerStoreInterface
      */
     public function insertExpense(Expense $expense, ExpenseRevision $revision): void
     {
-        $this->connection->insert($this->expense, ['id' => $expense->id->value, 'ledger_id' => $expense->ledgerId->value, 'created_by' => $expense->createdBy->value, 'created_at' => self::format($expense->createdAt)] + $this->expenseRow($expense));
+        $this->connection->insert($this->expense, ['id' => $expense->id->value, 'ledger_id' => $expense->ledgerId->value, 'created_by' => $expense->createdBy->value, 'created_at' => self::format($expense->createdAt), 'ledger_revision' => $expense->ledgerRevision] + $this->expenseRow($expense));
         $this->insertRevision($revision);
     }
 
@@ -481,13 +484,14 @@ final readonly class DbalLedgerStore implements LedgerStoreInterface
     public function insertSettlement(Settlement $settlement): void
     {
         $this->connection->insert($this->settlement, [
-            'id'             => $settlement->id->value,
-            'ledger_id'      => $settlement->ledgerId->value,
-            'from_member_id' => $settlement->from->value,
-            'to_member_id'   => $settlement->to->value,
-            'amount_minor'   => $settlement->amountMinor,
-            'recorded_by'    => $settlement->recordedBy->value,
-            'recorded_at'    => self::format($settlement->recordedAt),
+            'id'              => $settlement->id->value,
+            'ledger_id'       => $settlement->ledgerId->value,
+            'from_member_id'  => $settlement->from->value,
+            'to_member_id'    => $settlement->to->value,
+            'amount_minor'    => $settlement->amountMinor,
+            'recorded_by'     => $settlement->recordedBy->value,
+            'recorded_at'     => self::format($settlement->recordedAt),
+            'ledger_revision' => $settlement->ledgerRevision,
         ] + $this->settlementRow($settlement));
     }
 
@@ -644,6 +648,19 @@ final readonly class DbalLedgerStore implements LedgerStoreInterface
     }
 
     /**
+     * The lock clause of a read taken after the ledger row lock, of rows only ever written under that lock (members,
+     * facts, idempotency records). In a unit with its own transaction (nesting level 1: READ COMMITTED on MySQL /
+     * MariaDB, set by the write runner; PostgreSQL's level) a plain read already sees the latest committed rows and
+     * locks nothing, so it never makes writers of other ledgers wait (InnoDB locks every row an index scan touches,
+     * even at READ COMMITTED). Nested in a host transaction, whose older REPEATABLE READ snapshot a plain read could
+     * see, it is `FOR UPDATE` (QSA-1).
+     */
+    private function underLedgerLock(): string
+    {
+        return $this->connection->getTransactionNestingLevel() > 1 ? $this->forUpdate() : '';
+    }
+
+    /**
      * ` LIMIT n` (an integer, never a bound parameter).
      */
     private function limit(int $limit): string
@@ -774,6 +791,7 @@ final readonly class DbalLedgerStore implements LedgerStoreInterface
             ExpenseStatus::from(Row::string($row['status'])),
             new ActorRef(Row::string($row['created_by'])),
             Row::date($row['created_at']),
+            Row::int($row['ledger_revision']),
             Row::nullableDate($row['voided_at']),
             $voidedBy === null ? null : new ActorRef($voidedBy),
             Row::nullableString($row['void_reason']),
@@ -800,6 +818,7 @@ final readonly class DbalLedgerStore implements LedgerStoreInterface
             Row::nullableString($row['note']),
             new ActorRef(Row::string($row['recorded_by'])),
             Row::date($row['recorded_at']),
+            Row::int($row['ledger_revision']),
             SettlementStatus::from(Row::string($row['status'])),
             Row::nullableDate($row['voided_at']),
             $voidedBy === null ? null : new ActorRef($voidedBy),

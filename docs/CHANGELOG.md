@@ -27,14 +27,20 @@ First release (0.1.0): core, storage, access port, console and demo ([CONTRACT.m
   records.
 - Write units (transaction-doctrine): ledger row lock (`SELECT … FOR UPDATE`), locking reads correct under REPEATABLE
   READ, replay on deadlock / lock wait / serialization failure, `ConcurrencyConflict` after the last attempt, savepoint
-  inside a host transaction.
+  inside a host transaction. On MySQL / MariaDB a unit that opens its own transaction runs it at READ COMMITTED and
+  reads after the ledger lock without row locks (locking reads only when nested in a host transaction), so writers of
+  different ledgers never wait for each other.
+- "A settlement recorded after the expense" (Q-SPL-4) compares ledger revisions stored on the expense and the
+  settlement (`ledger_revision` columns), never the clock; the clock is read after the ledger lock.
 - Idempotency keys per (ledger, actor, operation, key) with a request hash; required for settlements by default; kept
   for the ledger's life unless `idempotency.ttl` (Q-SPL-7).
 - Access: `SPLIT_*` voter, deny-by-default `ConfigurableSplitKitAccessChecker` (settlements by a party only, Q-SPL-6;
   settled corrections by managers with a reason, Q-SPL-4), `nowo_split_kit.access_check` event, access re-checked
   inside the write unit; `SplitKitAccessCheckerContractTestCase` for host checkers.
-- Events after commit (ids only), audit sink with an AuditKit bridge (log channel `split_kit` otherwise), CurrencyKit
+- Events after commit (ids only; inside a host transaction after its outermost commit and dropped on its rollback,
+  through the `AfterCommitMiddleware` DBAL middleware), audit sink with an AuditKit bridge (log channel `split_kit` otherwise), CurrencyKit
   exponent bridge, Scheduler bridge for the idempotency purge.
+- `LedgerMaintenance::verify()` logs a failing audit sink after a repair instead of reporting the repair as failed.
 - Console: `nowo:split-kit:ledger:show`, `verify`, `member:erase`, `ledger:purge`, `idempotency:purge`.
 - Seven bundle-owned tables written through DBAL, read-only Doctrine mapping (attribute or XML, Q-SPL-8), table prefix,
   binary NO PAD collations for refs on MySQL / MariaDB.

@@ -65,12 +65,12 @@ host controller / use case
        └─ WriteRunner::write(unit)                      ← one transaction, replayed on lock conflicts
             ├─ store.lockLedger (FOR UPDATE)
             ├─ store.findIdempotency → replay?
-            ├─ store.lockMembers (FOR UPDATE, by id)
+            ├─ store.lockMembers (by id; FOR UPDATE only when nested in a host transaction)
             ├─ Access::authorize (guard → checker → access_check event)
             ├─ BalanceFacts / pending cap / Settlement
             ├─ LedgerUnit::apply(deltas) → finish (Σ = 0, revision + 1)
             └─ store.insertIdempotency
-       ├─ events (after commit)
+       ├─ events (after commit; inside a host transaction: after its outermost commit, AfterCommitQueue)
        └─ audit sink (after commit; a failure is logged, never undoes the write)
 ```
 

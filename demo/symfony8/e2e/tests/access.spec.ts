@@ -70,4 +70,15 @@ test.describe('Split Kit access', () => {
     await expect(page.getByTestId('demo-expense-form-submit')).toBeVisible();
     await expect(page.getByTestId('demo-settlement-form-submit')).toBeVisible();
   });
+  test('sign out is a POST with a CSRF token; a GET or a POST without the token signs nobody out', async ({ page }) => {
+    await login(page, 'alice');
+    expect((await page.request.get('/logout', { maxRedirects: 0 })).status()).toBe(405);
+    expect((await page.request.post('/logout', { maxRedirects: 0 })).status()).not.toBe(302);
+    await page.goto('/');
+    await expect(page.getByTestId('demo-balances')).toBeVisible();
+    await page.getByTestId('logout').click();
+    await page.waitForURL((url) => url.pathname === '/login');
+    await page.goto('/');
+    await page.waitForURL((url) => url.pathname === '/login');
+  });
 });

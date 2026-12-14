@@ -18,6 +18,8 @@ use Doctrine\ORM\Events;
 use Doctrine\ORM\Mapping\Driver\AttributeDriver;
 use Doctrine\ORM\Mapping\Driver\SimplifiedXmlDriver;
 use Doctrine\ORM\Tools\SchemaTool;
+use Nowo\SplitKitBundle\Infrastructure\Dbal\AfterCommit\AfterCommitMiddleware;
+use Nowo\SplitKitBundle\Infrastructure\Dbal\AfterCommit\AfterCommitQueue;
 use Nowo\SplitKitBundle\Infrastructure\Doctrine\SchemaMetadataListener;
 
 use function dirname;
@@ -62,13 +64,17 @@ final class TestDatabase
     }
 
     /**
-     * A new connection.
+     * A new connection; with `$afterCommit`, through the bundle's after-commit middleware (as DoctrineBundle wires it).
      */
-    public static function connection(): Connection
+    public static function connection(?AfterCommitQueue $afterCommit = null): Connection
     {
         $params = (new DsnParser(['mysql' => 'pdo_mysql', 'pgsql' => 'pdo_pgsql', 'sqlite' => 'pdo_sqlite']))->parse(self::url());
+        $config = new DbalConfiguration();
+        if ($afterCommit instanceof AfterCommitQueue) {
+            $config->setMiddlewares([new AfterCommitMiddleware($afterCommit)]);
+        }
 
-        return DriverManager::getConnection($params, new DbalConfiguration());
+        return DriverManager::getConnection($params, $config);
     }
 
     /**
@@ -108,9 +114,9 @@ final class TestDatabase
      *
      * @return array{0: Connection, 1: EntityManager}
      */
-    public static function fresh(string $mapping = 'xml', string $prefix = 'nowo_'): array
+    public static function fresh(string $mapping = 'xml', string $prefix = 'nowo_', ?AfterCommitQueue $afterCommit = null): array
     {
-        $connection = self::connection();
+        $connection = self::connection($afterCommit);
         $manager    = self::entityManager($connection, $mapping, $prefix);
         self::reset($manager);
 

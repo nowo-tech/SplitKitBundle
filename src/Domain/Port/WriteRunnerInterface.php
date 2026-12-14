@@ -21,4 +21,12 @@ interface WriteRunnerInterface
      * @return T
      */
     public function write(callable $work): mixed;
+
+    /**
+     * Runs `$work` (events, audit) after the commit of the last write: at once when no transaction is open, at the
+     * outermost commit when the unit joined a host transaction (dropped when the host rolls back; REQ-ARCH-001 rule 7).
+     *
+     * @param callable(): void $work
+     */
+    public function afterCommit(callable $work): void;
 }

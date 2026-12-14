@@ -16,6 +16,7 @@
         <field name="note" type="string" column="note" length="200" nullable="true"/>
         <field name="recordedBy" type="string" column="recorded_by" length="128"/>
         <field name="recordedAt" type="datetime_immutable" column="recorded_at"/>
+        <field name="ledgerRevision" type="bigint" column="ledger_revision"/>
         <field name="status" type="string" column="status" length="16"/>
         <field name="voidedAt" type="datetime_immutable" column="voided_at" nullable="true"/>
         <field name="voidedBy" type="string" column="voided_by" length="128" nullable="true"/>

@@ -66,6 +66,12 @@ and the contract test kit. The demo (`demo/symfony8`) is illustrative and out of
 - The voter exposes the same decisions as `SPLIT_*` attributes on `SplitPermissionSubject` for host controllers and
   templates.
 - `allow_unauthenticated` exists for demos only (`canForActor()` with the given actor); never enable it in production.
+- **Trusted channels.** `SplitContext::host($actor)` and `SplitContext::console($actor)` are trusted: the default
+  checker treats host and console code as able to manage ledgers and members, and the actor you pass is taken as is.
+  Build them only from identities your own code has already authenticated and authorised (your use case, your
+  command's `--actor` typed by an operator). **Never build them from request data** (a route parameter, a header, a
+  form field, a JSON body): in a controller use `SplitContext::http()`, whose actor comes from the security user
+  through `SplitActorResolverInterface` and whose decisions follow the member rules.
 
 ### Money integrity
 
@@ -76,7 +82,7 @@ and the contract test kit. The demo (`demo/symfony8`) is illustrative and out of
 
 ### Concurrency
 
-One ledger row lock per write unit, locking reads, replay and `ConcurrencyConflict` ([CONCURRENCY.md](CONCURRENCY.md)).
+One ledger row lock per write unit, fresh reads after it (locking reads inside a host transaction), replay and `ConcurrencyConflict` ([CONCURRENCY.md](CONCURRENCY.md)).
 
 ### Exact identifiers
 

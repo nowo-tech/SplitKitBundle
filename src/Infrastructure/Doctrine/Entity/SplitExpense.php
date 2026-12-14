@@ -33,6 +33,8 @@ class SplitExpense
         public readonly string $createdBy,
         #[ORM\Column(name: 'created_at', type: 'datetime_immutable')]
         public readonly DateTimeImmutable $createdAt,
+        #[ORM\Column(name: 'ledger_revision', type: 'bigint')]
+        public readonly int|string $ledgerRevision,
         #[ORM\Column(name: 'voided_at', type: 'datetime_immutable', nullable: true)]
         public readonly ?DateTimeImmutable $voidedAt,
         #[ORM\Column(name: 'voided_by', type: 'string', length: 128, nullable: true)]

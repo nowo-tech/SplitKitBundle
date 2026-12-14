@@ -39,6 +39,8 @@ class SplitSettlement
         public readonly string $recordedBy,
         #[ORM\Column(name: 'recorded_at', type: 'datetime_immutable')]
         public readonly DateTimeImmutable $recordedAt,
+        #[ORM\Column(name: 'ledger_revision', type: 'bigint')]
+        public readonly int|string $ledgerRevision,
         #[ORM\Column(name: 'status', type: 'string', length: 16)]
         public readonly string $status,
         #[ORM\Column(name: 'voided_at', type: 'datetime_immutable', nullable: true)]

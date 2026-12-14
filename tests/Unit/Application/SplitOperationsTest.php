@@ -310,6 +310,20 @@ class SplitOperationsTest extends TestCase
     }
 
     #[Test]
+    public function laterMeansALaterLedgerRevisionNotALaterClock(): void
+    {
+        $h     = $this->harness();
+        $ref   = $h->trip();
+        $first = new ExpenseId($h->expense($ref, 'alice', 300, 'alice', 'bob', 'carol')->id);
+        $h->settle($ref, 'bob', 'alice', 100);
+        // Same clock second as the settlement, but written after it: not a settled expense (Q-SPL-4, QSA-2).
+        $second = new ExpenseId($h->expense($ref, 'alice', 90, 'alice', 'bob', 'carol')->id);
+
+        self::assertSame(2, $h->ops->correctExpense($ref, $second, 1, Harness::equal('alice', 60, 'alice', 'bob', 'carol'), null, null, Harness::as('alice'))->revision);
+        $this->assertDenied(static fn (): OperationResult => $h->ops->correctExpense($ref, $first, 1, Harness::equal('alice', 600, 'alice', 'bob', 'carol'), 'late', null, Harness::as('alice')));
+    }
+
+    #[Test]
     public function aReasonIsOptionalWhenTheHostSaysSo(): void
     {
         $h   = $this->harness(new SplitKitSettings(requireReasonAfterSettlement: false));

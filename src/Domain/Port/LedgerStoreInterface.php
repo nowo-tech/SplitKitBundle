@@ -24,9 +24,10 @@ use Nowo\SplitKitBundle\Domain\Model\SettlementId;
 
 /**
  * The ledger storage (contract sections 9–10). Default: DBAL on the bundle tables; `Testing\InMemoryLedgerStore` for
- * host unit tests. The `lock*()` methods are called inside a write unit only and take row locks (`FOR UPDATE`);
- * every read that feeds a check inside a unit is a locking read or comes after the ledger lock on rows only written
- * under it (F1).
+ * host unit tests. `lockLedger()` takes the ledger row lock inside a write unit; every other read that feeds a check
+ * inside a unit comes after that lock, on rows only written under it, and must see the latest committed rows: a plain
+ * read in a unit with its own transaction (READ COMMITTED), a locking read in a unit nested in a host transaction
+ * (F1, QSA-1).
  */
 interface LedgerStoreInterface
 {
@@ -65,7 +66,7 @@ interface LedgerStoreInterface
     public function revision(ExpenseId $expense, Revision $revision): ?ExpenseRevision;
 
     /**
-     * One revision of an expense, read with a locking read inside a write unit (fresh under REPEATABLE READ).
+     * One revision of an expense, read after the ledger lock inside a write unit (latest committed row).
      */
     public function lockRevision(ExpenseId $expense, Revision $revision): ?ExpenseRevision;
 
@@ -130,14 +131,15 @@ interface LedgerStoreInterface
     public function lockSettlement(LedgerId $ledger, SettlementId $settlement): ?Settlement;
 
     /**
-     * The idempotency record of (ledger, actor, operation, key): a locking read under the ledger lock.
+     * The idempotency record of (ledger, actor, operation, key): read after the ledger lock.
      */
     public function findIdempotency(LedgerId $ledger, ActorRef $actor, OperationName $operation, IdempotencyKey $key): ?IdempotencyRecord;
 
     /**
-     * Whether a still-recorded settlement of the ledger was recorded at or after `$since` (Q-SPL-4); a locking read.
+     * Whether a still-recorded settlement of the ledger was recorded at a ledger revision above `$ledgerRevision`
+     * (Q-SPL-4: "a settlement recorded after the expense", by ledger revision, never by wall clock); read after the ledger lock.
      */
-    public function hasRecordedSettlementSince(LedgerId $ledger, DateTimeImmutable $since): bool;
+    public function hasRecordedSettlementAfter(LedgerId $ledger, int $ledgerRevision): bool;
 
     /**
      * Inserts a ledger unless its ref exists (no error, so no PostgreSQL abort).

@@ -60,7 +60,7 @@ jobs:
       matrix:
         php: ['8.2', '8.3', '8.4', '8.5']
         # Symfony 8.0 reached end of maintenance (July 2026): its CI cell is dropped (REQ-SF-002); composer.json still allows ^8.0.
-        # Symfony 8.2 (stable since 8.2.0): the first consumer (Quedamos) runs PHP 8.5 + Symfony 8.2.
+        # Symfony 8.2 (stable since 8.2.0): the first consumer app runs PHP 8.5 + Symfony 8.2.
         symfony: ['7.4', '8.1', '8.2']
         exclude:
           - php: '8.2'
@@ -308,7 +308,7 @@ jobs:
         timeout-minutes: 15
         run: vendor/bin/phpunit --no-coverage --testsuite Database
 
-      - name: Database suite on MySQL 9.7 (utf8mb4_0900_bin; Quedamos runs MySQL 9.x)
+      - name: Database suite on MySQL 9.7 (utf8mb4_0900_bin; the first consumer app runs MySQL 9.x)
         env:
           NOWO_TEST_DATABASE_URL: mysql://root@127.0.0.1:3308/app?serverVersion=9.7.0&charset=utf8mb4
         timeout-minutes: 15

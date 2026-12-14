@@ -26,6 +26,8 @@ use Nowo\SplitKitBundle\Domain\Port\SplitKitConfigProviderInterface;
 use Nowo\SplitKitBundle\Domain\Port\WriteRunnerInterface;
 use Nowo\TransactionContract\TransientStorageFailure;
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
+use Throwable;
 
 use const SORT_STRING;
 
@@ -51,6 +53,7 @@ final readonly class LedgerMaintenance
         private SplitAuditSinkInterface $audit,
         private SplitKitConfigProviderInterface $config,
         private ClockInterface $clock,
+        private ?LoggerInterface $logger = null,
     ) {
         $this->access = new Access($store, $gate, $actors);
     }
@@ -120,12 +123,11 @@ final readonly class LedgerMaintenance
     {
         $actor = $this->access->actor($context);
         $this->access->authorize(SplitAction::ManageLedger, $seen->ref, new SplitSubject(actorMember: Access::actorMember($this->store->members($seen->id), $actor)), $context, $actor);
-        $now = (new DateTimeImmutable('@' . $this->clock->now()->getTimestamp()))->setTimezone(new DateTimeZone('UTC'));
-
         /** @var array{0: VerifyReport, 1: int} $outcome */
         // @igor-ignore - the write runner calls the closure inside one write unit and keeps nothing.
-        $outcome = $this->writer->write(function () use ($seen, $repair, $now): array {
+        $outcome = $this->writer->write(function () use ($seen, $repair): array {
             $ledger = $this->lock($seen->id);
+            $now    = (new DateTimeImmutable('@' . $this->clock->now()->getTimestamp()))->setTimezone(new DateTimeZone('UTC'));
             $nets   = BalanceSheet::nets($this->store->balanceFacts($ledger->id));
             $drift  = [];
             $fixed  = [];
@@ -149,7 +151,16 @@ final readonly class LedgerMaintenance
             return [new VerifyReport($ledger->ref->value, $drift, true), $next->value];
         });
         if ($outcome[0]->repaired) {
-            $this->audit->record(new SplitAuditRecord('repair', $seen->ref, $seen->id->value, $outcome[1], null, $actor, $context->channel));
+            $record = new SplitAuditRecord('repair', $seen->ref, $seen->id->value, $outcome[1], null, $actor, $context->channel);
+            // @igor-ignore - the write runner runs the closure after the commit and keeps nothing.
+            $this->writer->afterCommit(function () use ($record): void {
+                try {
+                    $this->audit->record($record);
+                } catch (Throwable $failure) {
+                    // The repair is committed: a failing sink is logged, never reported as a failed repair (QSA-7).
+                    $this->logger?->error('Split audit sink failed after a committed write.', ['operation' => $record->operation, 'exception' => $failure::class]);
+                }
+            });
         }
 
         return $outcome[0];

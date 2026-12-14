@@ -36,4 +36,14 @@ final readonly class InMemoryWriteRunner implements WriteRunnerInterface
             throw $e;
         }
     }
+
+    /**
+     * {@inheritDoc}
+     *
+     * Runs at once (the in-memory store has no host transaction).
+     */
+    public function afterCommit(callable $work): void
+    {
+        $work();
+    }
 }

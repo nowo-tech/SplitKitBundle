@@ -22,6 +22,8 @@ final readonly class Settlement
     public const TEXT_MAX = 200;
 
     /**
+     * @param int $ledgerRevision the ledger revision the settlement was recorded at (Q-SPL-4)
+     *
      * @throws InvalidValueException
      */
     public function __construct(
@@ -33,6 +35,7 @@ final readonly class Settlement
         public ?string $note,
         public ActorRef $recordedBy,
         public DateTimeImmutable $recordedAt,
+        public int $ledgerRevision,
         public SettlementStatus $status = SettlementStatus::Recorded,
         public ?DateTimeImmutable $voidedAt = null,
         public ?ActorRef $voidedBy = null,
@@ -52,7 +55,7 @@ final readonly class Settlement
      */
     public function voided(ActorRef $by, DateTimeImmutable $at, ?string $reason): self
     {
-        return new self($this->id, $this->ledgerId, $this->from, $this->to, $this->amountMinor, $this->note, $this->recordedBy, $this->recordedAt, SettlementStatus::Voided, $at, $by, $reason);
+        return new self($this->id, $this->ledgerId, $this->from, $this->to, $this->amountMinor, $this->note, $this->recordedBy, $this->recordedAt, $this->ledgerRevision, SettlementStatus::Voided, $at, $by, $reason);
     }
 
     /**
@@ -69,6 +72,7 @@ final readonly class Settlement
             $this->note,
             $this->recordedBy->equals($actor) ? $pseudonym : $this->recordedBy,
             $this->recordedAt,
+            $this->ledgerRevision,
             $this->status,
             $this->voidedAt,
             $this->voidedBy instanceof ActorRef && $this->voidedBy->equals($actor) ? $pseudonym : $this->voidedBy,
@@ -81,6 +85,6 @@ final readonly class Settlement
      */
     public function withoutTexts(): self
     {
-        return new self($this->id, $this->ledgerId, $this->from, $this->to, $this->amountMinor, null, $this->recordedBy, $this->recordedAt, $this->status, $this->voidedAt, $this->voidedBy);
+        return new self($this->id, $this->ledgerId, $this->from, $this->to, $this->amountMinor, null, $this->recordedBy, $this->recordedAt, $this->ledgerRevision, $this->status, $this->voidedAt, $this->voidedBy);
     }
 }

@@ -27,6 +27,7 @@ use Nowo\SplitKitBundle\Domain\Port\CurrencyExponentProviderInterface;
 use Nowo\SplitKitBundle\Domain\Port\LedgerStoreInterface;
 use Nowo\SplitKitBundle\Domain\Port\SplitActorResolverInterface;
 use Nowo\SplitKitBundle\Domain\Port\WriteRunnerInterface;
+use Nowo\SplitKitBundle\Infrastructure\Dbal\AfterCommit\AfterCommitQueue;
 use Nowo\SplitKitBundle\Infrastructure\Dbal\ConnectionOnlyRegistry;
 use Nowo\SplitKitBundle\Infrastructure\Dbal\DbalLedgerStore;
 use Nowo\SplitKitBundle\Infrastructure\Dbal\DbalWriteRunner;
@@ -74,6 +75,8 @@ final class Harness
 
     public WriteRunnerInterface $writer;
 
+    public ?AfterCommitQueue $afterCommit = null;
+
     public function __construct(
         public SplitKitSettings $settings = new SplitKitSettings(),
         ?CurrencyExponentProviderInterface $exponents = null,
@@ -82,6 +85,7 @@ final class Harness
         ?LedgerStoreInterface $store = null,
         ?WriteRunnerInterface $writer = null,
         public ?Connection $connection = null,
+        int $firstId = 0,
     ) {
         $this->memory = new InMemoryLedgerStore();
         $this->store  = $store ?? $this->memory;
@@ -98,9 +102,9 @@ final class Harness
         $this->writer      = $wrapped;
         $writer            = $this->writer;
         $config            = new StaticConfigProvider($this->settings);
-        $this->ops         = new SplitOperations($this->store, $writer, $guard, $actors, $this->audit, $config, new SequentialIdGenerator(), $this->clock, $this->events, $this->logger, $exponents);
+        $this->ops         = new SplitOperations($this->store, $writer, $guard, $actors, $this->audit, $config, new SequentialIdGenerator($firstId), $this->clock, $this->events, $this->logger, $exponents);
         $this->queries     = new SplitQueries($this->store, $guard, $actors, $config);
-        $this->maintenance = new LedgerMaintenance($this->store, $writer, $guard, $actors, $this->audit, $config, $this->clock);
+        $this->maintenance = new LedgerMaintenance($this->store, $writer, $guard, $actors, $this->audit, $config, $this->clock, $this->logger);
     }
 
     /**
@@ -109,22 +113,27 @@ final class Harness
      */
     public static function database(SplitKitSettings $settings = new SplitKitSettings(), ?Closure $wrapWriter = null, ?CurrencyExponentProviderInterface $exponents = null, ?SplitActorResolverInterface $actors = null): self
     {
-        [$connection] = TestDatabase::fresh();
+        $queue        = new AfterCommitQueue(new RecordingLogger());
+        [$connection] = TestDatabase::fresh(afterCommit: $queue);
 
-        return self::onConnection($connection, $settings, $wrapWriter, $exponents, $actors);
+        return self::onConnection($connection, $settings, $wrapWriter, $exponents, $actors, $queue);
     }
 
     /**
      * The application services on an existing connection (a second connection of a race test).
      */
-    public static function onConnection(Connection $connection, SplitKitSettings $settings = new SplitKitSettings(), ?Closure $wrapWriter = null, ?CurrencyExponentProviderInterface $exponents = null, ?SplitActorResolverInterface $actors = null): self
+    public static function onConnection(Connection $connection, SplitKitSettings $settings = new SplitKitSettings(), ?Closure $wrapWriter = null, ?CurrencyExponentProviderInterface $exponents = null, ?SplitActorResolverInterface $actors = null, ?AfterCommitQueue $afterCommit = null, int $firstId = 0): self
     {
         $writer = new DbalWriteRunner(
             new WriteUnit(new ConnectionOnlyRegistry($connection), new WriteUnitPolicy(3), null, new MockClock('2026-12-01 10:00:00', 'UTC')),
             DoctrineTransactionRunner::forConnection($connection, 1),
+            $connection,
+            $afterCommit,
         );
+        $harness              = new self($settings, $exponents, $wrapWriter, $actors, new DbalLedgerStore($connection, new TableNames()), $writer, $connection, $firstId);
+        $harness->afterCommit = $afterCommit;
 
-        return new self($settings, $exponents, $wrapWriter, $actors, new DbalLedgerStore($connection, new TableNames()), $writer, $connection);
+        return $harness;
     }
 
     /**

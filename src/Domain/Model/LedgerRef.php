@@ -8,7 +8,7 @@ use Nowo\SplitKitBundle\Domain\Exception\InvalidValueException;
 use Stringable;
 
 /**
- * The host id of a ledger (Quedamos plan UUID, a group id): 1–128 bytes of exact text (REQ-SEC-006), compared with `===`.
+ * The host id of a ledger (a plan UUID, a group id): 1–128 bytes of exact text (REQ-SEC-006), compared with `===`.
  */
 final readonly class LedgerRef implements Stringable
 {

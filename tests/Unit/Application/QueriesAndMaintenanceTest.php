@@ -157,6 +157,14 @@ class QueriesAndMaintenanceTest extends TestCase
         self::assertContains('repair', $h->audit->operations());
         self::assertFalse($h->maintenance->verify($ref, true, SplitContext::console())[0]->hasDrift());
 
+        // A failing audit sink after a committed repair is logged; the repair is still reported (QSA-7).
+        $h->corruptNet($bob, 7);
+        $h->audit->fail = true;
+        self::assertTrue($h->maintenance->verify($ref, true, SplitContext::console(new ActorRef('ops')))[0]->repaired);
+        $h->audit->fail = false;
+        self::assertSame(-100, $h->nets($ref)['bob']);
+        self::assertSame('Split audit sink failed after a committed write.', $h->logger->last()['message']);
+
         $this->expectException(AccessDeniedException::class);
         $h->maintenance->verify($ref, false, SplitContext::http(new ActorRef('alice')));
     }

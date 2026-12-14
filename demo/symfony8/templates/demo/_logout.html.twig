@@ -1,0 +1,5 @@
+{#- Sign-out button of the top bar: POST + _csrf_token to the firewall's logout path (a nameless Symfony form: only the CSRF field). -#}
+{{ form_start(form) }}
+    {{ form_rest(form) }}
+    <button type="submit" class="nowo-ui-btn nowo-ui-btn--outline nowo-ui-btn--sm" data-testid="logout">Sign out</button>
+{{ form_end(form) }}

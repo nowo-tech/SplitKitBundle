@@ -47,11 +47,29 @@ No e-mail address, IP address, device data or payment detail is stored.
 
 A run interrupted by a lock conflict reports what it did and exits 6; run it again to finish.
 
+**What erasure does not reach** (your part of the request):
+
+- ledgers where the person is **not a member**: actor columns there (for example corrections they made as a ledger
+  manager or operator) keep their actor ref; erase or pseudonymise that actor in your own records, or map managers to
+  non-personal actor ids;
+- ledgers being purged (they disappear anyway);
+- **free text** written by anyone that names the person (labels, notes, reasons): use `redactText()` on those facts;
+- copies outside the bundle's tables: AuditKit or log records (they carry the actor ref), your event listeners,
+  outboxes, read models and backups. Apply your own retention or erasure to them.
+
 ## Export (Art. 15 / 20)
 
 `SplitQueries::exportMemberData(MemberRef)` returns, for every ledger of the member, a `MemberLedgerExport`: the ledger
 (ref, currency), the member's balance and label, every expense revision it paid or shares in (with its texts) and every
 settlement it is a party of. Serialise it into your DSAR file.
+
+**What the export does not include** (add it from your side when the request needs it):
+
+- facts where the person only **acted** (created, corrected, recorded or voided something as an actor) without being
+  the payer, a participant or a party, and actions in ledgers where they are not a member;
+- the idempotency records (keys and request hashes only, no content) and the audit trail (AuditKit's own export);
+- ledgers where the member was already erased (its ref is a pseudonym and no longer matches);
+- free text by others that names the person.
 
 ## Purge of a ledger
 

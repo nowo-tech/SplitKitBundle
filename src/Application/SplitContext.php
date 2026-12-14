@@ -29,7 +29,8 @@ final readonly class SplitContext
     }
 
     /**
-     * The host's own application code (DDD use cases) acting for `$actor`.
+     * The host's own application code (DDD use cases) acting for `$actor`. A trusted channel: never build it from
+     * request data (route parameters, headers, form fields); controllers use {@see http()}.
      */
     public static function host(ActorRef $actor): self
     {
@@ -37,7 +38,7 @@ final readonly class SplitContext
     }
 
     /**
-     * A console command (`--actor`, or `system`).
+     * A console command (`--actor`, or `system`). A trusted channel: never build it from request data.
      */
     public static function console(?ActorRef $actor = null): self
     {

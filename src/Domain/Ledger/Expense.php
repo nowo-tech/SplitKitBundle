@@ -22,6 +22,8 @@ final readonly class Expense
     public const REASON_MAX = 200;
 
     /**
+     * @param int $ledgerRevision the ledger revision the expense was created at (Q-SPL-4 compares it with settlements)
+     *
      * @throws InvalidValueException
      */
     public function __construct(
@@ -31,6 +33,7 @@ final readonly class Expense
         public ExpenseStatus $status,
         public ActorRef $createdBy,
         public DateTimeImmutable $createdAt,
+        public int $ledgerRevision,
         public ?DateTimeImmutable $voidedAt = null,
         public ?ActorRef $voidedBy = null,
         public ?string $voidReason = null,
@@ -43,7 +46,7 @@ final readonly class Expense
      */
     public function withRevision(Revision $revision): self
     {
-        return new self($this->id, $this->ledgerId, $revision, $this->status, $this->createdBy, $this->createdAt, $this->voidedAt, $this->voidedBy, $this->voidReason);
+        return new self($this->id, $this->ledgerId, $revision, $this->status, $this->createdBy, $this->createdAt, $this->ledgerRevision, $this->voidedAt, $this->voidedBy, $this->voidReason);
     }
 
     /**
@@ -53,7 +56,7 @@ final readonly class Expense
      */
     public function voided(ActorRef $by, DateTimeImmutable $at, ?string $reason): self
     {
-        return new self($this->id, $this->ledgerId, $this->currentRevision, ExpenseStatus::Voided, $this->createdBy, $this->createdAt, $at, $by, $reason);
+        return new self($this->id, $this->ledgerId, $this->currentRevision, ExpenseStatus::Voided, $this->createdBy, $this->createdAt, $this->ledgerRevision, $at, $by, $reason);
     }
 
     /**
@@ -68,6 +71,7 @@ final readonly class Expense
             $this->status,
             $this->createdBy->equals($actor) ? $pseudonym : $this->createdBy,
             $this->createdAt,
+            $this->ledgerRevision,
             $this->voidedAt,
             $this->voidedBy instanceof ActorRef && $this->voidedBy->equals($actor) ? $pseudonym : $this->voidedBy,
             $this->voidReason,
@@ -79,6 +83,6 @@ final readonly class Expense
      */
     public function withoutReason(): self
     {
-        return new self($this->id, $this->ledgerId, $this->currentRevision, $this->status, $this->createdBy, $this->createdAt, $this->voidedAt, $this->voidedBy);
+        return new self($this->id, $this->ledgerId, $this->currentRevision, $this->status, $this->createdBy, $this->createdAt, $this->ledgerRevision, $this->voidedAt, $this->voidedBy);
     }
 }

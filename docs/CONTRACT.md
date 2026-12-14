@@ -1,7 +1,7 @@
 # Split kit bundle (SplitKitBundle). Contract v1.0
 
-Status 2026-12-13: **v1.0, every question answered (section 24).** The owner approved the bundle (Quedamos D-006) and
-accepted every recommended answer of `QUESTIONS.md` (Quedamos D-009). Repository `nowo-tech/SplitKitBundle` (public,
+Status 2026-12-13: **v1.0, every question answered (section 24).** The owner approved the bundle and accepted every
+recommended answer of `QUESTIONS.md`. Repository `nowo-tech/SplitKitBundle` (public,
 MIT); 0.1.0 is built on `feat/0.1.0`; the owner registers `nowo-tech/split-kit-bundle` on Packagist before the first
 tag. The 0.1.0 deviations from this text are listed in section 24.
 
@@ -40,12 +40,12 @@ tag. The 0.1.0 deviations from this text are listed in section 24.
 
 | Source | Version read | What was read |
 |---|---|---|
-| Quedamos kit | `repositories/other/Quedamos` @ `c22e415` | `docs/kit/producto.md` (Q-05, Q-06, rules), `docs/kit/arquitectura.md` (Expenses context, access table, PlanLedger lock), `docs/kit/pruebas.md` (P-04, P-05), `docs/kit/nowo.md`, `docs/DECISIONS.md` (D-001 MySQL 9.7 / SF 8.2 / PHP 8.5, D-006), `docs/ROADMAP.md` (003-expense-ledger), `docs/api/openapi.json` (ExpenseInput, Expense, Transfer, `/expenses`, `/balances`, `/settlements`) |
-| open-fairshare | `repositories/other/open-fairshare` (local) | README, `src/Service/{ExpenseSplitter,BalanceCalculator}.php`, `src/Entity/{Expense,ExpenseShare,Settlement,ExpenseGroup,SplitMode}.php`, `src/Controller/SettlementController.php`, `docs/gdpr.md` |
-| House rules | `bundles/BUNDLES_FULL_SPECS_DETAILS.md`, `BUNDLES_FIX_RULES.md`, `.uic-work/AGENT-HOUSE-RULES.md` | REQ-ARCH-001 (rule 3 strict), REQ-ARCH-002, REQ-RUNTIME-002 / 003 / 004, REQ-SEC-006, REQ-UI-002 / 003, public API path rule |
-| Format template | `.uic-work/seed-kit/{CONTRACT,QUESTIONS}.md` | Section shape, access pattern, storage-by-DBAL pattern, phases, answers section |
-| Libraries / bundles | transaction-contract `v1.1.0`, transaction-doctrine `v1.10.1`, AuditKit `v2.2.0`, UiKit `v2.81.0`, FormKit `v2.25.1`, DoctrineDeadlockRetry `v3.2.0` (local tags) | Write units + replay, `CommitLedger`, `ConflictCode`; `ActionLogRecorderInterface::record()`; deadlock-retry superseded here by write units |
-| CurrencyKitBundle contract | `.uic-work/currencykit-1119/CONTRACT.md` | `CurrencyCatalogueInterface::minorUnits()` (ISO exponent): optional bridge for the exponent and for display conversion only |
+| First consumer app | Product and architecture notes, acceptance tests P-04 / P-05, OpenAPI (expenses, balances, settlements) | Rules, access table, ledger lock, API shapes |
+| open-fairshare | README, expense splitter, balance calculator, settlement controller, GDPR notes | Current algorithms and their rounding, parsing and concurrency gaps |
+| House rules | `BUNDLES_FULL_SPECS_DETAILS.md`, `BUNDLES_FIX_RULES.md` | REQ-ARCH-001 (rule 3 strict), REQ-ARCH-002, REQ-RUNTIME-002 / 003 / 004, REQ-SEC-006, REQ-UI-002 / 003, public API path rule |
+| Format template | SeedKitBundle contract | Section shape, access pattern, storage-by-DBAL pattern, phases, answers section |
+| Libraries / bundles | transaction-contract `v1.1.0`, transaction-doctrine `v1.10.1`, AuditKit `v2.2.0`, UiKit `v2.81.0`, FormKit `v2.25.1`, DoctrineDeadlockRetry `v3.2.0` | Write units + replay, `CommitLedger`, `ConflictCode`; `ActionLogRecorderInterface::record()`; deadlock-retry superseded here by write units |
+| CurrencyKitBundle contract | CurrencyKitBundle `docs/CONTRACT.md` | `CurrencyCatalogueInterface::minorUnits()` (ISO exponent): optional bridge for the exponent and for display conversion only |
 
 ## 0. Findings that shaped the contract
 
@@ -54,19 +54,19 @@ tag. The 0.1.0 deviations from this text are listed in section 24.
 | F1 | Under MySQL / MariaDB `REPEATABLE READ`, a plain `SELECT` after the ledger lock can still read the snapshot taken by an earlier read of the **host's** open transaction, so a sum of expenses could miss a concurrent settlement and two settlements could both pass | Balances are materialised per member (`net_minor`) and read with **locking reads** (`FOR UPDATE`) after the ledger lock; locking reads always see the latest committed rows. No check is based on a non-locking read (§9.2) |
 | F2 | "Minimise transfer count" is NP-hard in general (zero-sum partition); open-fairshare uses a greedy pass with ties by collection order | Exact algorithm for ≤ `transfers.exact_max_members` (default 12, max 16) non-zero balances, deterministic greedy above, `minimal` flag in the result (§8, Q-SPL-2) |
 | F3 | open-fairshare percentage / shares: each part rounded, the **last** member takes the difference (can be off by several units, negative with bad weights); percentages are not checked to sum 100; equal leftovers follow input order | Largest-remainder rounding, weights validated (percentage = 10 000 bp exactly), ties by member id, result independent of input order (§7) |
-| F4 | "Stable order of ID" (P-04) depends on how ids are written: Quedamos stores UUIDs as `BINARY(16)`; the bundle sees strings | Member refs are exact strings (REQ-SEC-006); order = byte order of the ref; docs require the canonical lowercase hyphenated UUID, whose byte order equals the `BINARY(16)` order (§5.1, Q-SPL-5) |
-| F5 | "No silent edit after settlement" vs Quedamos `PUT /expenses/{id}` with `If-Match` | PUT maps to `correctExpense(expectedRevision)` creating a revision; the old revision stays readable; a correction after a later settlement needs `SPLIT_EXPENSE_CORRECT_SETTLED` (Q-SPL-4) |
+| F4 | "Stable order of ID" (P-04) depends on how ids are written: a host may store UUIDs as `BINARY(16)`; the bundle sees strings | Member refs are exact strings (REQ-SEC-006); order = byte order of the ref; docs require the canonical lowercase hyphenated UUID, whose byte order equals the `BINARY(16)` order (§5.1, Q-SPL-5) |
+| F5 | "No silent edit after settlement" vs a host API `PUT /expenses/{id}` with `If-Match` | PUT maps to `correctExpense(expectedRevision)` creating a revision; the old revision stays readable; a correction after a later settlement needs `SPLIT_EXPENSE_CORRECT_SETTLED` (Q-SPL-4) |
 | F6 | Idempotency (Q-06, P-05) must hold even when the retry arrives after the pending amount is already 0 | The idempotency record is written in the **same transaction** as the settlement and checked **first** under the ledger lock; replay returns the stored result before any business check (§9.3) |
-| F7 | Erasing a member must not break the ledger ("anonimiza en apuntes compartidos necesarios para cuadrar gastos") | Facts reference the bundle's internal member id, never the host ref; erasure swaps the host ref for a pseudonym and drops the label; amounts untouched (§13) |
-| F8 | A plan purge (Quedamos Q-08) must remove the whole ledger, possibly thousands of rows | `purgeLedger()` deletes in keyset chunks of 500, one write unit each, ledger row last; resumable (§9.4) |
+| F7 | Erasing a member must not break the ledger (shared entries needed to balance the ledger are anonymised, not deleted) | Facts reference the bundle's internal member id, never the host ref; erasure swaps the host ref for a pseudonym and drops the label; amounts untouched (§13) |
+| F8 | A host purge (e.g. 30 days after a plan ends) must remove the whole ledger, possibly thousands of rows | `purgeLedger()` deletes in keyset chunks of 500, one write unit each, ledger row last; resumable (§9.4) |
 | F9 | open-fairshare parses amounts with `(int) round((float) $x * 100)` and assumes 2 decimals for every currency | `MinorAmountParser` (string → int, locale decimal separator, exponent of the ledger currency, no float) shipped in Domain (§6) |
-| F10 | Quedamos' OpenAPI has no endpoint to void a mistaken settlement, and balances carry no revision / ETag | Bundle offers `voidSettlement` and a ledger revision; reported to Quedamos as an API gap (§19) |
+| F10 | The first consumer's API had no endpoint to void a mistaken settlement, and balances carried no revision / ETag | Bundle offers `voidSettlement` and a ledger revision (§19) |
 
 ## 1. Purpose and non-goals
 
 **Purpose.** Give any Symfony app the accounting core of "who paid what, who owes whom": record shared expenses,
 split them exactly, show balances and a short list of transfers, and record payments made elsewhere, with correct
-results under concurrent requests and retries. First hosts: Quedamos (DDD, MySQL 9.7) and open-fairshare (standard
+results under concurrent requests and retries. First hosts: a DDD app on MySQL 9.7 and open-fairshare (standard
 Symfony, MySQL).
 
 **Non-goals (0.x):**
@@ -86,7 +86,7 @@ Symfony, MySQL).
 |---|---|
 | Name | `SplitKitBundle`, Composer `nowo-tech/split-kit-bundle`, GitHub `nowo-tech/SplitKitBundle` (public, MIT) |
 | Namespace / class | `Nowo\SplitKitBundle` / `NowoSplitKitBundle`; config root `nowo_split_kit`; Twig `@NowoSplitKit`; translation domain `NowoSplitKitBundle` (en, es, ca, eu, gl, fr, pt); routes `nowo_split_kit_*` |
-| PHP / Symfony | `>=8.2 <8.6`; `^7.4 \|\| ^8.0` (CI 7.4, 8.1, 8.2 — 8.2 is stable, Quedamos runs `^8.2.1`); demos Symfony 7.4 + 8.2 on FrankenPHP worker, MySQL |
+| PHP / Symfony | `>=8.2 <8.6`; `^7.4 \|\| ^8.0` (CI 7.4, 8.1, 8.2 — 8.2 is stable and used by the first consumer); demos Symfony 7.4 + 8.2 on FrankenPHP worker, MySQL |
 | Runtime deps | `symfony/{framework-bundle,config,dependency-injection,http-kernel,console,uid,clock,event-dispatcher}`, `doctrine/dbal ^3.8.2 \|\| ^4.0`, `doctrine/doctrine-bundle`, `doctrine/orm` (read-only mapping of bundle tables), `nowo-tech/transaction-contract ^1.1`, `nowo-tech/transaction-doctrine ^1.10` (write units, `CommitLedger`, `ResetBetweenAttemptsInterface`, 409 responder), `psr/log`, `psr/clock`, `ext-json` |
 | Suggest | `symfony/security-bundle` (voter, UI), `nowo-tech/ui-kit-bundle` + `nowo-tech/form-kit-bundle` (UI, latest minors at build time), `nowo-tech/audit-kit-bundle` (audit bridge), `nowo-tech/currency-kit-bundle` (exponent + display conversion bridge), `symfony/scheduler` (idempotency purge) |
 | Not used | `nowo-tech/doctrine-deadlock-retry-bundle` (transaction-doctrine write units already replay deadlocks); `brick/math` (integers are enough: bounds in §7.6 keep every product below 2^63); no own TypeScript in 0.x |
@@ -95,7 +95,7 @@ Symfony, MySQL).
 ## 3. Shape
 
 ```
-                                Host (Quedamos, open-fairshare, any Symfony app)
+                                Host (DDD app, open-fairshare, any Symfony app)
   ports (host implements / may replace) ───────────────────────────────────────────────────────────
   SplitKitAccessCheckerInterface · SplitActorResolverInterface · SplitAuditSinkInterface
   CurrencyExponentProviderInterface · SplitKitConfigProviderInterface
@@ -130,7 +130,7 @@ src/Testing/                    SplitKitAccessCheckerContractTestCase, InMemory 
 src/Resources/{config,views,translations}/
 ```
 
-- Deptrac (template `.uic-work/deptrac-pilot/TEMPLATE.md`): Domain, Application, Infrastructure, Bridge, UI,
+- Deptrac (house template): Domain, Application, Infrastructure, Bridge, UI,
   DependencyInjection, Testing; strict, `--fail-on-uncovered`. Only allowed `skip_violations`: Application catching
   the transaction-contract conflict type (REQ-ARCH-002 rule 8), with its removal note.
 - `tests/Architecture`: no `persist(`, `flush(`, `clear(`, `resetManager(` in `src/`; no Symfony / Doctrine / HTTP
@@ -146,7 +146,7 @@ src/Resources/{config,views,translations}/
 
 | VO | Rule |
 |---|---|
-| `LedgerRef` | Host id of the ledger (Quedamos plan UUID, open-fairshare group id). 1–128 bytes, valid UTF-8, no control / format chars (ZWSP, BOM, bidi), no edge whitespace / NBSP; compared with `===`; unique per bundle install |
+| `LedgerRef` | Host id of the ledger (a plan UUID, an open-fairshare group id). 1–128 bytes, valid UTF-8, no control / format chars (ZWSP, BOM, bidi), no edge whitespace / NBSP; compared with `===`; unique per bundle install |
 | `MemberRef` | Host id of a member (account / membership UUID). Same rules as `LedgerRef`. Docs: hosts with UUIDs pass the canonical lowercase hyphenated form (F4) |
 | `ActorRef` | Who performs an operation; same rules; `system` reserved for console without `--actor` |
 | `LedgerId`, `MemberId`, `ExpenseId`, `SettlementId` | Bundle UUID v7 (internal ids; returned to the host, usable in URLs) |
@@ -193,7 +193,7 @@ RecordSettlement; VoidSettlement }`, `Channel { Http; Api; Console; Host }`.
 | `SPLIT_006` | `AlreadyVoidedException` | Correct / void a voided expense, void a voided settlement | 409 domain / 3 |
 | `SPLIT_007` | `SettlementExceedsPendingException` | Amount > pending of the pair, or nothing pending (params: `pendingMinor`) | 422 / 2 |
 | `SPLIT_008` | `IdempotencyKeyReusedException` | Same (ledger, actor, operation, key) with a different request hash | 422 / 2 |
-| `SPLIT_009` | `LedgerLockedException` | Write on a `Locked` ledger (Quedamos: finished plan) | 409 domain / 3 |
+| `SPLIT_009` | `LedgerLockedException` | Write on a `Locked` ledger (e.g. a finished plan) | 409 domain / 3 |
 | `SPLIT_010` | `CurrencyChangeRefusedException` | Change currency / exponent of a ledger with facts | 409 domain / 3 |
 | `SPLIT_011` | `MemberHasBalanceException` | `leaveMember` with `netMinor ≠ 0` when `members.leave_requires_zero` | 409 domain / 3 |
 | `SPLIT_012` | `SamePartyException` | Settlement `from === to` | 422 / 2 |
@@ -344,10 +344,22 @@ rolled back to it before rethrow); `CommitLedger` watermark decides `CONFLICT_00
 | PostgreSQL 16+ | same `FOR UPDATE` |
 | SQLite (tests / single node) | `UPDATE nowo_split_ledger SET revision = revision WHERE id = ?` as the first statement (takes the database write lock; `busy_timeout` 5 s) |
 
-All later reads that feed a check (member `net_minor`, expense head `current_revision`, idempotency record) are
-locking reads or happen after the lock on rows only written under the same lock (F1). Lock wait bounded by the
-connection's `innodb_lock_wait_timeout` / `lock_timeout` (docs recommend ≤ 5 s); one ledger per unit, so no
-cross-ledger lock order is needed.
+All later reads that feed a check (member `net_minor`, expense head `current_revision`, idempotency record, facts,
+later settlements) come **after** the ledger lock and read rows that are only ever written under the same lock (F1).
+
+- **Own transaction** (the unit is not nested): on MySQL / MariaDB the write runner starts it at **READ COMMITTED**
+  (`SET TRANSACTION ISOLATION LEVEL READ COMMITTED`, next transaction only), and the reads are **plain reads**: they see
+  the latest committed rows and lock nothing. A locking read would lock every row its index scan touches (also at
+  READ COMMITTED) and, under REPEATABLE READ, the gaps around a lookup that finds nothing (a new idempotency key, a
+  ledger without facts), so writers of **other ledgers** would wait for the unit. PostgreSQL and SQLite behave the same
+  way (no gap locks; SQLite serialises writers).
+- **Nested in a host transaction**: the unit keeps the host's isolation level, and the reads are **locking reads**
+  (`FOR UPDATE`) because a plain read could see the host's older REPEATABLE READ snapshot. Under REPEATABLE READ they
+  may take gap locks that make writers of other ledgers wait until the host commits: correct, only slower. Hosts that
+  call the bundle inside long transactions should run them at READ COMMITTED.
+
+Lock wait bounded by the connection's `innodb_lock_wait_timeout` / `lock_timeout` (docs recommend ≤ 5 s); one ledger
+per unit, so no cross-ledger lock order is needed.
 
 ### 9.3 Idempotency (Q-06, P-05)
 
@@ -377,7 +389,7 @@ cross-ledger lock order is needed.
 | Verify / repair | 1 per ledger | Ledger lock | — |
 | Idempotency purge (if TTL set) | chunks of 500 | Keyset | — |
 
-Real-database CI job "Databases": MySQL 8.4 **and 9.x** (Quedamos runs 9.7), MariaDB 11.4, PostgreSQL 17, DBAL 3 / 4;
+Real-database CI job "Databases": MySQL 8.4 **and 9.x** (the first consumer runs 9.7), MariaDB 11.4, PostgreSQL 17, DBAL 3 / 4;
 SQLite in the unit job. Required check.
 
 ## 10. Storage
@@ -436,13 +448,13 @@ the actor, when any). `?object $user` is typed `object` on purpose (no `UserInte
 | View, CreateExpense | Actor is an `Active` member of the ledger (actor ref = member ref, or `actor_member_map` callback) or has a `manager_roles` role |
 | CorrectExpense, VoidExpense | Creator or payer, no later settlement; or manager |
 | CorrectSettledExpense | Manager only (`manager_roles`, default `[]` = nobody until mapped) (Q-SPL-4) |
-| RecordSettlement | Actor is `from` or `to` (Quedamos: "pagador o receptor") (Q-SPL-6) |
+| RecordSettlement | Actor is `from` or `to` (payer or receiver) (Q-SPL-6) |
 | VoidSettlement | The recorder, within `settlement.void_window` (default PT24H); or manager |
 | ManageMembers, ManageLedger | Host only (Application calls from host code with `Channel::Host`) or manager |
 
 Every Application call re-checks access with `canForActor()` (the actor comes from the call or the resolver);
 `SPLIT_ACCESS_CHECK` event (`SplitAccessCheckEvent`: action, ledger, subject, actor, channel; `grant()` / `deny()`)
-can change the decision; a host may also replace the checker by alias (Quedamos: adapter over its Planning
+can change the decision; a host may also replace the checker by alias (e.g. an adapter over the host's planning
 membership port). Ledger not visible ⇒ `ACCESS_001` (404); visible but action denied ⇒ `ACCESS_002` (403). Console:
 granted by default, event dispatched with `Channel::Console`, writing commands require `--actor`.
 
@@ -484,7 +496,7 @@ labels, notes or member labels in audit context (amounts and ids only).
 
 - Personal data held: member refs (host account ids, pseudonymous), member labels (names), actor refs, free text
   (expense labels, notes, reasons). Amounts are not deleted on erasure: they are shared records needed by the other
-  members (Quedamos rule: "se anonimiza en apuntes compartidos necesarios para cuadrar gastos").
+  members (shared entries needed to balance the ledger are anonymised, not deleted).
 - `eraseMember(MemberRef)` (all ledgers) / `eraseMemberInLedger()`: `member_ref` ⇒ `erased:` + UUID v7 (unique,
   unlinkable), `label` ⇒ NULL (UI shows "Former member"), status `Erased`; `created_by`, `author`, `recorded_by`,
   `voided_by` equal to the actor ⇒ the same pseudonym; idempotency rows of the actor deleted; `net_minor`, shares,
@@ -492,14 +504,14 @@ labels, notes or member labels in audit context (amounts and ids only).
   `redactText(ledger, ExpenseId|SettlementId)` lets a manager or the host blank a label / note (audited).
 - An erased member keeps its balance; other members can still record settlements with it (shown as "Former member");
   it cannot be a new payer or participant.
-- `purgeLedger(LedgerRef)` deletes everything of the ledger (Quedamos Q-08 purge after 30 days).
+- `purgeLedger(LedgerRef)` deletes everything of the ledger (e.g. a host purge 30 days after a plan ends).
 - Export (Art. 15 / 20): `exportMemberData(MemberRef)` returns ledgers, shares, settlements and texts of that member
   as an array for the host's DSAR file.
 - Logs and events never carry labels or notes; `docs/PRIVACY.md` lists all of this.
 
 ## 14. Optional UI (0.2.0; UiKit + FormKit, REQ-UI-001 / 003, REQ-DEMO-014 / 015)
 
-Mounted by the host under its own path with `{ledgerRef}` (e.g. Quedamos `/planes/{planId}/gastos`, open-fairshare
+Mounted by the host under its own path with `{ledgerRef}` (e.g. `/plans/{planId}/expenses`, open-fairshare
 `/groups/{id}/split`); route names `nowo_split_kit_*`; container parameter `nowo_split_kit.ui_paths`.
 
 | Route (under the mount) | Page |
@@ -528,7 +540,7 @@ version, session or host-authenticated firewall, CSRF for session clients (REQ-S
 | `POST /settlements/{id}/void` | optional `{reason}` | 204 |
 
 Errors: RFC 9457 problem JSON with `code` (`SPLIT_0xx`, `CONFLICT_00x`, `ACCESS_00x`) and `X-Conflict-Code` for
-lock conflicts. The shapes are a superset of Quedamos' `ExpenseInput` / `Expense` / `Transfer` (Quedamos `custom` =
+lock conflicts. The shapes are a superset of the first consumer's `ExpenseInput` / `Expense` / `Transfer` (its `custom` =
 `exact`).
 
 ## 16. Configuration tree
@@ -584,7 +596,7 @@ env-only / compile-time.
 
 ## 18. Standard vs DDD host (REQ-ARCH-001)
 
-| Topic | Standard Symfony host (open-fairshare) | DDD / hexagonal host (Quedamos) |
+| Topic | Standard Symfony host (open-fairshare) | DDD / hexagonal host |
 |---|---|---|
 | Calls | Controllers call `SplitOperations`, or use the 0.2 UI / API | The host's Expenses Application layer calls `SplitOperations` behind its own `PlanLedgerPort`; domain free of the bundle |
 | Ids | Entity ids as refs | Plan UUID = `LedgerRef`, membership / account UUID = `MemberRef` (canonical lowercase) |
@@ -597,14 +609,12 @@ mapping, second connection, custom checker and resolver).
 
 ## 19. Integration sketches (informative)
 
-**Quedamos (spec 003-expense-ledger).** `Expenses` context keeps `PlanLedger` as its own concept and implements it
-with SplitKit: plan created ⇒ `ensureLedger(planId, EUR, 2)`; RSVP accepted ⇒ `ensureMember`; plan finished ⇒
-`lockLedger`, reopened ⇒ `unlockLedger`; purge (Q-08) ⇒ `purgeLedger`; account deletion ⇒ `eraseMember`. API
-`/api/v1/plans/{planId}/expenses|balances|settlements` stays Quedamos' own adapter calling the Application layer (the
-bundle API is not mounted); `custom` ⇒ `exact`; `If-Match` ⇒ `expectedRevision`; `Idempotency-Key` ⇒ settlement key.
-P-04 and P-05 map to the bundle's golden vectors and two-connection tests; Quedamos keeps its own HTTP tests.
-Gaps to fix in Quedamos' OpenAPI: no void-settlement endpoint, no ledger revision / ETag on balances, `Expense`
-without status / history, settlement input without `note`, `Expense.mode` limited to `equal|custom` (fine for MVP).
+**DDD host (the first consumer).** Its expenses context keeps a plan ledger as its own concept and implements it with
+SplitKit: plan created ⇒ `ensureLedger(planId, EUR, 2)`; participant accepted ⇒ `ensureMember`; plan finished ⇒
+`lockLedger`, reopened ⇒ `unlockLedger`; purge ⇒ `purgeLedger`; account deletion ⇒ `eraseMember`. Its HTTP API stays
+its own adapter calling the Application layer (the bundle API is not mounted); `custom` ⇒ `exact`; `If-Match` ⇒
+`expectedRevision`; `Idempotency-Key` ⇒ settlement key. P-04 and P-05 map to the bundle's golden vectors and
+two-connection tests; the host keeps its own HTTP tests.
 
 **open-fairshare.** Could replace `ExpenseSplitter`, `BalanceCalculator`, `ExpenseShare`, the settlement rules of
 `SettlementController` (float parsing, no cap, no idempotency, no lock, hard delete) and in-place expense edits. One
@@ -623,9 +633,9 @@ the app, driven by bundle events.
 | **B: UI + API** | **0.2.0** | §14 pages, §15 API + OpenAPI, e2e Playwright, WebP screenshots | **Immediate** (new write surface) |
 | C | 0.3.0 | Import operation for existing ledgers (open-fairshare), categories (`category` key), `redactText` UI, CSV export of a ledger | Batched |
 | Later | 0.4+ | Multi-currency ledgers (per-expense currency + fixed rate), recurring expenses, itemised receipts, CurrencyKit display totals | Immediate (money) |
-| 1.0.0 | after Quedamos 003 and open-fairshare migration | `bundle-req-audit` 100 %, SEC-004 | Immediate |
+| 1.0.0 | after the first consumer's integration and the open-fairshare migration | `bundle-req-audit` 100 %, SEC-004 | Immediate |
 
-Quedamos 003 can start on 0.1.0.
+The first consumer can integrate on 0.1.0.
 
 ## 21. Test strategy (PHPUnit, 100 % PHP coverage, PHPStan max, real databases)
 
@@ -679,7 +689,7 @@ ARCHITECTURE (Deptrac), UPGRADING, CHANGELOG, Spec Kit baseline.
 
 ## 24. Answers
 
-Recorded 2026-12-13 (Quedamos D-009: the owner accepted every recommended option).
+Recorded 2026-12-13 (the owner accepted every recommended option).
 
 | # | Answer |
 |---|---|
@@ -693,7 +703,7 @@ Recorded 2026-12-13 (Quedamos D-009: the owner accepted every recommended option
 | Q-SPL-8 | Bundle-owned DBAL tables, read-only Doctrine mapping (attribute default, XML for DDD) |
 | Q-SPL-9 | Percentages in basis points, Σ = 10 000, largest remainder |
 | Q-SPL-10 | Erasure pseudonymises (ref, actor refs), removes the label and the idempotency rows; amounts and shared free text kept, `redactText` separate |
-| Q-SPL-11 | open-fairshare import in 0.3.0, after Quedamos runs on 0.2.0 |
+| Q-SPL-11 | open-fairshare import in 0.3.0, after the first consumer runs on 0.2.0 |
 | Q-SPL-12 | Repository created; Packagist registered by the owner before the first tag |
 
 ### 0.1.0 deviations from this contract
@@ -703,6 +713,8 @@ Recorded 2026-12-13 (Quedamos D-009: the owner accepted every recommended option
 | 5.5 | Codes `SPLIT_001`–`013` | Adds `SPLIT_014` invalid value (`field`), `SPLIT_015` ledger full (`max_members_per_ledger`), `SPLIT_016` fact not found (`kind`), `SPLIT_017` idempotency key required | Each is a distinct, documented refusal that had no code; reusing `SPLIT_003` / `SPLIT_001` would hide the cause |
 | 9.1 step 1 | Access check before the write unit | Visibility is checked before the unit, and the action is **re-checked inside** the unit after the ledger lock, against the locked rows | A check before the lock can use stale membership, creator or window data (time-of-check / time-of-use); inside the unit it is exact |
 | 10 | `request_hash` BINARY(32) | `CHAR(64)` lowercase hex, binary collation | Portable across MySQL / MariaDB / PostgreSQL / SQLite without a binary type mapping; compared with `hash_equals` |
+| 9.1 / 9.2 | Locking reads after the ledger lock | Plain reads after the ledger lock in a unit with its own transaction (READ COMMITTED on MySQL / MariaDB); locking reads only when nested in a host transaction | Delta audit QSA-1: locking reads lock every scanned row (and gaps under REPEATABLE READ), which made writers of other ledgers wait; the rows read are only written under the same ledger lock, so a fresh plain read is exact |
+| 10 | Expense and settlement columns | Adds `ledger_revision` BIGINT to `nowo_split_expense` and `nowo_split_settlement` | QSA-2: "a settlement recorded after the expense" (Q-SPL-4) compares ledger revisions, never wall-clock times |
 | 10 | `result_type` column in `nowo_split_idempotency` | Not stored | The operation column already determines the result type |
 | 10 | Revision columns | Adds `reason` VARCHAR(200) NULL to `nowo_split_expense_revision` | Q-SPL-4 requires a reason for settled corrections; it belongs to the revision |
 | 10 | PK order `(ledger_id, actor_ref, operation, idem_key)` and `(expense_id, revision)` | `(actor_ref, operation, idem_key, ledger_id)` and `(revision, expense_id)`, each with an index on the ledger / expense id | Doctrine's XML driver always puts association ids last; both mappings must give the same schema (`SchemaTest`) |

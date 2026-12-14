@@ -34,8 +34,9 @@ This bundle is **FrankenPHP worker mode friendly** (kernel kept between requests
   receiver, with a mandatory idempotency key; voidable by the recorder within a window (default 24 h) or by a manager.
 - **Expenses** with corrections as auditable revisions (`expectedRevision` optimistic check) and voids; correcting an
   expense after a settlement needs `SPLIT_EXPENSE_CORRECT_SETTLED` (managers) and a reason.
-- **Concurrency**: one ledger row lock (`SELECT … FOR UPDATE`) per write unit, locking reads that stay correct inside a
-  host transaction under REPEATABLE READ, replay after a deadlock and a `ConcurrencyConflict` after the last attempt
+- **Concurrency**: one ledger row lock (`SELECT … FOR UPDATE`) per write unit, fresh reads after it (READ COMMITTED
+  on MySQL / MariaDB; locking reads inside a host transaction under REPEATABLE READ), writers of different ledgers
+  never wait for each other, replay after a deadlock and a `ConcurrencyConflict` after the last attempt
   ([docs/CONCURRENCY.md](docs/CONCURRENCY.md)).
 - **Idempotency** per (ledger, actor, operation, key) with a request hash: a replay returns the original result, a
   reused key with a different request is refused (`SPLIT_008`). Rows are kept for the ledger's life by default.

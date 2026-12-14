@@ -53,7 +53,8 @@ configuration root is `nowo_split_kit` (strict). Main surfaces: `SplitOperations
 - **Given** an expense at revision 1, **when** its creator corrects it with `expectedRevision` 1, **then** revision 2
   replaces it in the balances and revision 1 stays in the history; a second correction with 1 gets `SPLIT_005`.
 - **Given** a settlement recorded after the expense, **when** the creator corrects it, **then** access denied; a
-  manager with a reason may.
+  manager with a reason may. "After" compares ledger revisions, never the clock: an expense written after a
+  settlement in the same second is not settled.
 
 ### US-05 — Access (Priority: P1)
 
@@ -112,7 +113,8 @@ configuration root is `nowo_split_kit` (strict). Main surfaces: `SplitOperations
 
 ### Concurrency and idempotency
 
-- **FR-CONC-001**: One write unit per operation: ledger row lock, locking reads, access re-checked inside, replay on
+- **FR-CONC-001**: One write unit per operation: ledger row lock, fresh reads after it (plain at READ COMMITTED in an
+  own transaction, locking when nested; writers of other ledgers never wait), access re-checked inside, replay on
   lock conflicts, `ConcurrencyConflict` after the last attempt, savepoint inside a host transaction.
 - **FR-IDEM-001**: Idempotency records per (ledger, actor, operation, key) with a request hash, written in the same
   transaction; replay returns the original result; reuse with another request is `SPLIT_008`; required for
@@ -137,7 +139,8 @@ configuration root is `nowo_split_kit` (strict). Main surfaces: `SplitOperations
 
 ### Audit and events
 
-- **FR-AUDIT-001**: Events after commit with ids only; audit records through AuditKit or the log; an audit failure
+- **FR-AUDIT-001**: Events after commit with ids only (after the host's outermost commit when a unit joined a host
+  transaction, dropped on its rollback); audit records through AuditKit or the log; an audit failure
   never undoes a write.
 
 ### Console

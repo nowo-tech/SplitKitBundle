@@ -2,11 +2,11 @@
 
 **Baseline spec**: [`spec.md`](spec.md)
 **Package**: `nowo-tech/split-kit-bundle`
-**Last audited**: 2026-12-13 (0.1.0, branch `feat/0.1.0`)
+**Last audited**: 2026-12-14 (0.1.0 with the QSA fold, branch `feat/0.1.0`)
 
 Scope: every file under `src/` (PHP classes, interfaces and enums, the Doctrine XML mappings, the translation
 catalogues; `src/Testing` ships with the package and counts as production). Audit command: `find src -type f | wc -l`
-→ **170**. Requirement IDs are defined in [`spec.md`](spec.md#functional-requirements).
+→ **174**. Requirement IDs are defined in [`spec.md`](spec.md#functional-requirements).
 
 | Source file | Spec section | Requirement IDs |
 | --- | --- | --- |
@@ -123,6 +123,10 @@ catalogues; `src/Testing` ships with the package and counts as production). Audi
 | `src/Domain/Split/SplitShare.php` | Split, balances, transfers | FR-SPLIT-001 |
 | `src/Domain/Split/Splitter.php` | Split, balances, transfers | FR-SPLIT-001 |
 | `src/Domain/Support/CanonicalJson.php` | Concurrency and idempotency | FR-IDEM-001 |
+| `src/Infrastructure/Dbal/AfterCommit/AfterCommitBoundaryListener.php` | Audit and events | FR-AUDIT-001, FR-CONC-001 |
+| `src/Infrastructure/Dbal/AfterCommit/AfterCommitConnection.php` | Audit and events | FR-AUDIT-001, FR-CONC-001 |
+| `src/Infrastructure/Dbal/AfterCommit/AfterCommitMiddleware.php` | Audit and events | FR-AUDIT-001, FR-CONC-001 |
+| `src/Infrastructure/Dbal/AfterCommit/AfterCommitQueue.php` | Audit and events | FR-AUDIT-001, FR-CONC-001 |
 | `src/Infrastructure/Dbal/ConnectionOnlyRegistry.php` | Concurrency and idempotency | FR-CONC-001 |
 | `src/Infrastructure/Dbal/DbalLedgerStore.php` | Storage | FR-STORAGE-001, FR-CONC-001 |
 | `src/Infrastructure/Dbal/DbalSql.php` | Storage | FR-STORAGE-001, FR-CONC-001 |

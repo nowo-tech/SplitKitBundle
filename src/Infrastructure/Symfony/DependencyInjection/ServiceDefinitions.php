@@ -22,6 +22,9 @@ use Nowo\SplitKitBundle\Domain\Port\SplitAuditSinkInterface;
 use Nowo\SplitKitBundle\Domain\Port\SplitKitAccessCheckerInterface;
 use Nowo\SplitKitBundle\Domain\Port\SplitKitConfigProviderInterface;
 use Nowo\SplitKitBundle\Domain\Port\WriteRunnerInterface;
+use Nowo\SplitKitBundle\Infrastructure\Dbal\AfterCommit\AfterCommitBoundaryListener;
+use Nowo\SplitKitBundle\Infrastructure\Dbal\AfterCommit\AfterCommitMiddleware;
+use Nowo\SplitKitBundle\Infrastructure\Dbal\AfterCommit\AfterCommitQueue;
 use Nowo\SplitKitBundle\Infrastructure\Dbal\ConnectionOnlyRegistry;
 use Nowo\SplitKitBundle\Infrastructure\Dbal\DbalLedgerStore;
 use Nowo\SplitKitBundle\Infrastructure\Dbal\DbalWriteRunner;
@@ -120,9 +123,25 @@ final class ServiceDefinitions
             null,
             new Reference('nowo_transaction_doctrine.commit_ledger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
         ]))->addTag('monolog.logger', ['channel' => 'split_kit']));
+        // Events and audit after the host's outermost commit when a unit joins a host transaction (REQ-ARCH-001 rule 7).
+        $container->setDefinition(AfterCommitQueue::class, (new Definition(AfterCommitQueue::class, [$logger]))
+            ->addTag('kernel.reset', ['method' => 'reset'])
+            ->addTag('monolog.logger', ['channel' => 'split_kit']));
+        $boundary = (new Definition(AfterCommitBoundaryListener::class, [new Reference(AfterCommitQueue::class)]))
+            ->addTag('kernel.event_listener', ['event' => 'kernel.finish_request', 'method' => 'onFinishRequest', 'priority' => -1024])
+            ->addTag('kernel.event_listener', ['event' => 'kernel.terminate', 'method' => 'onBoundary', 'priority' => -1024])
+            ->addTag('kernel.event_listener', ['event' => 'console.terminate', 'method' => 'onBoundary', 'priority' => -1024]);
+        foreach (['Symfony\Component\Messenger\Event\WorkerMessageHandledEvent', 'Symfony\Component\Messenger\Event\WorkerMessageFailedEvent'] as $event) {
+            $boundary->addTag('kernel.event_listener', ['event' => $event, 'method' => 'onBoundary', 'priority' => -1024]);
+        }
+        $container->setDefinition(AfterCommitBoundaryListener::class, $boundary);
+        $container->setDefinition(AfterCommitMiddleware::class, (new Definition(AfterCommitMiddleware::class, [new Reference(AfterCommitQueue::class)]))
+            ->addTag('doctrine.middleware', ['connection' => $config['doctrine']['connection']]));
         $container->setDefinition(DbalWriteRunner::class, new Definition(DbalWriteRunner::class, [
             new Reference($p . 'write_unit'),
             (new Definition(DoctrineTransactionRunner::class))->setFactory([DoctrineTransactionRunner::class, 'forConnection'])->setArguments([new Reference($p . 'connection'), 1, $logger]),
+            new Reference($p . 'connection'),
+            new Reference(AfterCommitQueue::class),
         ]));
         $container->setAlias(WriteRunnerInterface::class, DbalWriteRunner::class);
         $container->setDefinition(SchemaMetadataListener::class, (new Definition(SchemaMetadataListener::class, [$config['doctrine']['table_prefix']]))
@@ -182,7 +201,8 @@ final class ServiceDefinitions
             new Reference(SplitAuditSinkInterface::class),
             new Reference(SplitKitConfigProviderInterface::class),
             $clock,
-        ]))->setPublic(true));
+            $logger,
+        ]))->addTag('monolog.logger', ['channel' => 'split_kit'])->setPublic(true));
 
         self::scheduler($container, $config['scheduler'], $logger);
         self::commands($container);

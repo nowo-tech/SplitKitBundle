@@ -92,7 +92,7 @@ use Throwable;
  * The write use cases of a ledger (contract sections 5–13): one method per use case, each one write unit on the
  * bundle connection with the ledger row lock first, then the idempotency lookup, then the locked rows, the access
  * decision on those rows, the business checks, the writes, the Σ net = 0 check and the ledger revision bump. Events
- * and audit follow the commit. Inputs are validated and split before the unit. Stateless (worker safe).
+ * and audit follow the commit (the host's outermost commit when the unit joined a host transaction). Inputs are validated and split before the unit. Stateless (worker safe).
  */
 final readonly class SplitOperations
 {
@@ -146,8 +146,11 @@ final readonly class SplitOperations
             throw new CurrencyChangeRefusedException();
         }
         if ($created) {
-            $this->emit([new LedgerCreatedEvent($ref, 1, $actor, $context->channel, $now, $ledger->id)]);
-            $this->auditRecord(new SplitAuditRecord('ensure_ledger', $ref, $ledger->id->value, 1, null, $actor, $context->channel));
+            // @igor-ignore - the write runner runs the closure after the commit and keeps nothing.
+            $this->writer->afterCommit(function () use ($ref, $actor, $context, $now, $ledger): void {
+                $this->emit([new LedgerCreatedEvent($ref, 1, $actor, $context->channel, $now, $ledger->id)]);
+                $this->auditRecord(new SplitAuditRecord('ensure_ledger', $ref, $ledger->id->value, 1, null, $actor, $context->channel));
+            });
         }
 
         return LedgerView::of($ledger);
@@ -294,7 +297,7 @@ final readonly class SplitOperations
             ), $context, $actor);
             $id       = new ExpenseId($this->ids->next());
             $revision = new ExpenseRevision($id, Revision::first(), $payer->id, $input->totalMinor, $input->mode, $lines, $input->label, $input->occurredOn, $input->externalRef, $actor, $now);
-            $this->store->insertExpense(new Expense($id, $unit->ledger->id, Revision::first(), ExpenseStatus::Active, $actor, $now), $revision);
+            $this->store->insertExpense(new Expense($id, $unit->ledger->id, Revision::first(), ExpenseStatus::Active, $actor, $now, $unit->nextRevision()), $revision);
             $unit->apply(BalanceSheet::revisionDeltas($revision));
 
             return new UnitWork(
@@ -401,7 +404,7 @@ final readonly class SplitOperations
             if ($input->amountMinor > $pending) {
                 throw new SettlementExceedsPendingException($pending);
             }
-            $settlement = new Settlement(new SettlementId($this->ids->next()), $unit->ledger->id, $from->id, $to->id, $input->amountMinor, $input->note, $actor, $now);
+            $settlement = new Settlement(new SettlementId($this->ids->next()), $unit->ledger->id, $from->id, $to->id, $input->amountMinor, $input->note, $actor, $now, $unit->nextRevision());
             $this->store->insertSettlement($settlement);
             $unit->apply(BalanceSheet::settlementDeltas($settlement));
 
@@ -545,7 +548,7 @@ final readonly class SplitOperations
     }
 
     /**
-     * Deletes a ledger and all its facts (Quedamos Q-08 purge), in chunks of 500 rows, one write unit each, the ledger
+     * Deletes a ledger and all its facts (a host purge), in chunks of 500 rows, one write unit each, the ledger
      * row last; the ledger answers "not found" from the first step. Resumable. Action `ManageLedger`.
      *
      * @throws SplitKitException
@@ -557,13 +560,12 @@ final readonly class SplitOperations
         $actor   = $this->access->actor($context);
         $ledger  = $this->store->findLedger($ref) ?? throw new LedgerNotFoundException();
         $this->access->authorize(SplitAction::ManageLedger, $ref, new SplitSubject(actorMember: Access::actorMember($this->store->members($ledger->id), $actor)), $context, $actor);
-        $now  = $this->now();
         $rows = 0;
         try {
             // @igor-ignore - the write runner calls the closure inside one write unit and keeps nothing.
-            $this->writer->write(function () use ($ledger, $now): void {
+            $this->writer->write(function () use ($ledger): void {
                 $locked = $this->store->lockLedger($ledger->id) ?? throw new LedgerNotFoundException();
-                $this->store->updateLedger($locked->with(status: LedgerStatus::Purging, updatedAt: $now));
+                $this->store->updateLedger($locked->with(status: LedgerStatus::Purging, updatedAt: $this->now()));
             });
             do {
                 // @igor-ignore - the write runner calls the closure inside one write unit and keeps nothing.
@@ -582,7 +584,8 @@ final readonly class SplitOperations
 
             return new RunReport($rows, false, 'CONFLICT_002');
         }
-        $this->auditRecord(new SplitAuditRecord('purge_ledger', $ref, $ledger->id->value, $ledger->revision->value, null, $actor, $context->channel));
+        // @igor-ignore - the write runner runs the closure after the commit and keeps nothing.
+        $this->writer->afterCommit(fn () => $this->auditRecord(new SplitAuditRecord('purge_ledger', $ref, $ledger->id->value, $ledger->revision->value, null, $actor, $context->channel)));
 
         return new RunReport($rows, true);
     }
@@ -648,14 +651,16 @@ final readonly class SplitOperations
         $context = $this->access->context($context);
         $actor   = $this->access->actor($context);
         $seen    = $view ? $this->access->visibleLedger($ref, $context, $actor) : $this->access->existingLedger($ref);
-        $now     = $this->now();
+        $now     = null;
 
         // @igor-ignore - the write runner calls the closure inside one write unit and keeps nothing.
-        $done = $this->writer->write(function () use ($seen, $context, $actor, $idem, $work, $now): UnitWork {
+        $done = $this->writer->write(function () use ($seen, $context, $actor, $idem, $work, &$now): UnitWork {
             $ledger = $this->store->lockLedger($seen->id);
             if (!$ledger instanceof Ledger || $ledger->status === LedgerStatus::Purging) {
                 throw new LedgerNotFoundException();
             }
+            // Read after the lock: facts of one ledger get timestamps in commit order (void window, history).
+            $now = $this->now();
             if ($idem instanceof Idempotency) {
                 $record = $this->store->findIdempotency($ledger->id, $actor, $idem->operation, $idem->key);
                 if ($record instanceof IdempotencyRecord) {
@@ -686,11 +691,14 @@ final readonly class SplitOperations
             return $done->result;
         }
         $events = $done->events;
-        if ($done->moved !== []) {
+        if ($done->moved !== [] && $now instanceof DateTimeImmutable) {
             $events[] = new LedgerBalancesChangedEvent($ref, $done->ledgerRevision, $actor, $context->channel, $now, $done->moved);
         }
-        $this->emit($events);
-        $this->auditRecord(new SplitAuditRecord($done->operation, $ref, $done->subjectId, $done->ledgerRevision, $done->amountMinor, $actor, $context->channel));
+        // @igor-ignore - the write runner runs the closure after the commit (the host's, when nested) and keeps nothing.
+        $this->writer->afterCommit(function () use ($events, $done, $ref, $actor, $context): void {
+            $this->emit($events);
+            $this->auditRecord(new SplitAuditRecord($done->operation, $ref, $done->subjectId, $done->ledgerRevision, $done->amountMinor, $actor, $context->channel));
+        });
 
         return $done->result;
     }
@@ -714,7 +722,7 @@ final readonly class SplitOperations
         }
         self::assertOpen($unit->ledger);
         $current = $this->store->lockRevision($expenseId, $expense->currentRevision) ?? throw new FactNotFoundException('expense');
-        $later   = $this->store->hasRecordedSettlementSince($unit->ledger->id, $expense->createdAt);
+        $later   = $this->store->hasRecordedSettlementAfter($unit->ledger->id, $expense->ledgerRevision);
         $action  = $later ? SplitAction::CorrectSettledExpense : ($void ? SplitAction::VoidExpense : SplitAction::CorrectExpense);
         $this->access->authorize($action, $unit->ledger->ref, new SplitSubject(
             actorMember: $unit->actorMember($actor),

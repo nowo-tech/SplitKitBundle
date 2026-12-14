@@ -80,7 +80,7 @@ final class EdgeCasesTest extends TestCase
             static fn (): ExpenseRevision => new ExpenseRevision(new ExpenseId(self::ID), Revision::first(), $alice, 99, SplitMode::Equal, [$line], null, null, null, new ActorRef('a'), $at),
             static fn (): ExpenseRevision => new ExpenseRevision(new ExpenseId(self::ID), Revision::first(), $alice, 100, SplitMode::Equal, [$line], null, '2026-13-01', null, new ActorRef('a'), $at),
             static fn (): ExpenseRevision => new ExpenseRevision(new ExpenseId(self::ID), Revision::first(), $alice, 100, SplitMode::Equal, [$line], null, null, ' x', new ActorRef('a'), $at),
-            static fn (): Settlement => new Settlement(new SettlementId(self::ID), new LedgerId(self::ID), $alice, $alice, 5, null, new ActorRef('a'), $at),
+            static fn (): Settlement => new Settlement(new SettlementId(self::ID), new LedgerId(self::ID), $alice, $alice, 5, null, new ActorRef('a'), $at, 1),
             static fn (): ShareLine => new ShareLine($alice, -1, 0),
             static fn (): ExpenseInput => new ExpenseInput(new MemberRef('a'), 1, SplitMode::Equal, [], null, '2026-1-1'),
             static fn (): ExpenseInput => new ExpenseInput(new MemberRef('a'), 1, SplitMode::Equal, [], null, null, ''),

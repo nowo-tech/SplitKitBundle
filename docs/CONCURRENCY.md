@@ -8,7 +8,7 @@ own transaction, and when the database refuses a write because of a lock conflic
 - [Write paths](#write-paths)
 - [How a write unit runs](#how-a-write-unit-runs)
 - [The ledger lock](#the-ledger-lock)
-- [Locking reads and REPEATABLE READ](#locking-reads-and-repeatable-read)
+- [Reads after the lock and REPEATABLE READ](#reads-after-the-lock-and-repeatable-read)
 - [Idempotency under concurrency](#idempotency-under-concurrency)
 - [Conflict codes](#conflict-codes)
 - [Rules applied](#rules-applied)
@@ -33,17 +33,22 @@ own transaction, and when the database refuses a write because of a lock conflic
 
 ## How a write unit runs
 
-1. Outside the unit (no I/O but one read): resolve the context and actor, look the ledger up (visibility check), read
-   the clock.
+1. Outside the unit (no I/O but one read): resolve the context and actor, look the ledger up (visibility check).
 2. Inside one transaction (`WriteRunnerInterface`, transaction-doctrine `WriteUnit` around
    `DoctrineTransactionRunner::forConnection()` on `doctrine.connection`):
-   1. **lock the ledger row** (`SELECT … FOR UPDATE`); a ledger being purged answers `SPLIT_001`;
+   0. on MySQL / MariaDB, when the unit opens its own transaction: `SET TRANSACTION ISOLATION LEVEL READ COMMITTED`
+      (see below);
+   1. **lock the ledger row** (`SELECT … FOR UPDATE`); a ledger being purged answers `SPLIT_001`; read the clock
+      (after the lock, so the facts of one ledger get timestamps in commit order);
    2. look up the idempotency record (a replay returns the stored result now);
    3. lock the ledger's member rows (`ORDER BY id`, always the same order);
    4. run the operation: **access check against the locked rows**, validation, split maths, fact rows, net deltas;
    5. check Σ net = 0 over the locked members (`SPLIT_013`), bump the ledger revision, write the idempotency record;
    6. commit.
-3. After the commit: events, then the audit record. A replay or a no-op dispatches and audits nothing.
+3. After the commit: events, then the audit record. When the unit joined a **host transaction**, they wait for the
+   host's outermost commit and are dropped if the host rolls back (REQ-ARCH-001 rule 7; a DBAL middleware on the
+   bundle's connection reports the commit, see [Host options](#host-options)). A replay or a no-op dispatches and
+   audits nothing.
 
 On a deadlock, lock-wait timeout or serialization failure the whole unit is replayed (up to
 `transaction.max_replays`, full jitter); every attempt re-reads and re-locks everything, nothing is kept from an earlier
@@ -58,14 +63,27 @@ first to commit, then sees the new balances and gets `SPLIT_007` (P-05). Two cor
 
 On SQLite (no row locks) the unit first runs a no-op `UPDATE` of the ledger row, which takes the database write lock.
 
-## Locking reads and REPEATABLE READ
+## Reads after the lock and REPEATABLE READ
 
-MySQL / MariaDB default to REPEATABLE READ: a plain `SELECT` inside a transaction that already read sees the snapshot
-of its first read, not later commits. A host that opened a transaction and read the balances before calling the
-bundle would then compute the pending amount from stale data. Every read the bundle makes **inside** a unit that
-decides something (ledger, members, expense, revision, existing facts, idempotency record) is a **locking read**
-(`FOR UPDATE`), which always reads the latest committed row. `ConcurrencyTest::lockingReadsSeeCommittedWritesInsideAnOlderSnapshot`
-proves it on every server.
+Every read that decides something inside a unit (members, expense, revision, existing facts, later settlements,
+idempotency record) runs **after** the ledger lock and reads rows that are only written under that same lock.
+
+- **Own transaction** (the usual case): on MySQL / MariaDB the unit's transaction runs at **READ COMMITTED**
+  (`SET TRANSACTION`, which applies to the next transaction only and leaves the session's level alone), and these are
+  **plain reads**: they see the latest committed rows, which nobody else can change while the ledger is locked, and
+  they lock nothing. A locking read would lock every row its index scan touches (InnoDB does this even at READ
+  COMMITTED) and, under REPEATABLE READ, the gap where a missing row would be (a new idempotency key, a ledger without
+  facts), so a writer of **another ledger** would wait for this unit. `ConcurrencyTest::writersOfAnotherLedgerDoNotWait`
+  holds a unit open on one ledger while a second connection records a settlement with the same key and adds a member
+  on another ledger: neither waits. PostgreSQL has no gap locks; SQLite serialises every writer anyway.
+- **Nested in a host transaction**: MySQL / MariaDB default to REPEATABLE READ, where a plain `SELECT` inside a
+  transaction that already read sees the snapshot of its first read, not later commits. A host that opened a
+  transaction and read the balances before calling the bundle would let a plain read compute the pending amount from
+  stale data, so nested units use **locking reads** (`FOR UPDATE`), which always read the latest committed row.
+  `ConcurrencyTest::lockingReadsSeeCommittedWritesInsideAnOlderSnapshot` proves it on every server. The unit keeps the
+  host's isolation level; under REPEATABLE READ its locking reads can make writers of other ledgers wait until the
+  host commits: still correct, only slower. Hosts that call the bundle inside long transactions should run them at
+  READ COMMITTED.
 
 ## Idempotency under concurrency
 
@@ -98,7 +116,13 @@ these codes with 409 (or 503), `Retry-After` and `X-Conflict-Code`.
 ## Host options
 
 - **Same connection** (default): call the bundle inside your transaction when your own write and the ledger write
-  must commit together (for example "plan finished" + `lockLedger`). Your rollback undoes the bundle's write.
+  must commit together (for example "plan finished" + `lockLedger`). Your rollback undoes the bundle's write, and the
+  bundle's events and audit wait for your outermost commit (dropped on rollback). This needs the bundle's DBAL
+  middleware (`AfterCommitMiddleware`, tag `doctrine.middleware` on `doctrine.connection`, registered automatically
+  with DoctrineBundle); on a connection built without it, events and audit run right after the unit. Work still held
+  at the end of the request, command or message (a transaction that never committed) is dropped with a warning. A
+  rollback to one of **your** savepoints that encloses the unit while the outer transaction commits is not seen by the
+  middleware: avoid wrapping bundle calls in savepoints you roll back.
 - **Another connection**: the bundle commits on its own; make your side idempotent (the bundle's operations are).
 - Messenger: do not wrap a handler that calls the bundle in `doctrine_transaction` middleware if you want replays:
   inside an outer transaction the unit runs once, nested, without replay.
@@ -110,9 +134,13 @@ these codes with 409 (or 503), `Retry-After` and `X-Conflict-Code`.
 
 - `ConcurrencyTest` (servers only, **two connections**): two full settlements at once ⇒ one recorded, the other
   waits, replays, gives up with `CONFLICT_001` while the first holds the lock, then gets `SPLIT_007`; a locking read
-  inside an older REPEATABLE READ snapshot still refuses the second settlement; the same key twice ⇒ one row, the same
+  in a nested unit inside an older REPEATABLE READ snapshot still refuses the second settlement; the same key twice ⇒ one row, the same
   answer; a correction race on the same revision ⇒ `SPLIT_005`; both connections stay usable.
-- `HostTransactionTest`: the host's rollback undoes the unit; a refused operation leaves the host transaction usable.
+- `ConcurrencyTest::writersOfAnotherLedgerDoNotWait`: no gap lock of an open unit makes a writer of another ledger
+  wait.
+- `HostTransactionTest`: the host's rollback undoes the unit and drops its events and audit; they follow the outermost
+  commit (not an inner one); held work is dropped at the boundary; a refused operation leaves the host transaction
+  usable.
 - `DbalSplitOperationsTest` / `DbalQueriesAndMaintenanceTest`: every application test again on DBAL, including a
   write between the lookup and the lock that sees the purge, and partial erasure / purge runs.
 - `SchemaTest`: attribute and XML mappings give the same schema; binary collations on MySQL / MariaDB.

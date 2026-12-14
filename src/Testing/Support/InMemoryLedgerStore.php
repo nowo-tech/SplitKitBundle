@@ -299,10 +299,10 @@ final class InMemoryLedgerStore implements LedgerStoreInterface
     /**
      * {@inheritDoc}
      */
-    public function hasRecordedSettlementSince(LedgerId $ledger, DateTimeImmutable $since): bool
+    public function hasRecordedSettlementAfter(LedgerId $ledger, int $ledgerRevision): bool
     {
         foreach ($this->settlements as $settlement) {
-            if ($settlement->ledgerId->equals($ledger) && $settlement->status === SettlementStatus::Recorded && $settlement->recordedAt >= $since) {
+            if ($settlement->ledgerId->equals($ledger) && $settlement->status === SettlementStatus::Recorded && $settlement->ledgerRevision > $ledgerRevision) {
                 return true;
             }
         }

@@ -57,5 +57,5 @@ Found while building `demo/symfony8`; to decide with 0.2.0 (the pages need them 
 
 ## Road to 1.0.0
 
-After Quedamos (spec 003, expense ledger) and the open-fairshare migration run on it: `bundle-req-audit` 100 %,
+After the first consumer app and the open-fairshare migration run on it: `bundle-req-audit` 100 %,
 REQ-SEC-004 audit, public API frozen.

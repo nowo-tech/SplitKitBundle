@@ -34,4 +34,9 @@ final class FailingWriteRunner implements WriteRunnerInterface
 
         return $this->inner->write($work);
     }
+
+    public function afterCommit(callable $work): void
+    {
+        $this->inner->afterCommit($work);
+    }
 }

@@ -28,6 +28,8 @@ use Nowo\SplitKitBundle\Domain\Money\MinorAmountParser;
 use Nowo\TransactionContract\TransientStorageFailure;
 use Nowo\UiKitBundle\View\AuthPage;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\Form\Extension\Core\Type\FormType;
+use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -161,10 +163,31 @@ final class DemoController extends AbstractController
         )], new Response(status: $error !== null ? 401 : 200));
     }
 
-    #[Route('/logout', name: 'demo_logout', methods: ['GET'])]
+    /**
+     * Logout is a POST with a CSRF token (the firewall handles it; a GET answers 405).
+     */
+    #[Route('/logout', name: 'demo_logout', methods: ['POST'])]
     public function logout(): never
     {
         throw new LogicException('Handled by the firewall.');
+    }
+
+    /**
+     * The sign-out button of the top bar: a nameless form posting `_csrf_token` (token id `logout`) to the firewall.
+     */
+    public function logoutForm(): Response
+    {
+        $factory = $this->container->get('form.factory');
+        \assert($factory instanceof FormFactoryInterface);
+        $form = $factory->createNamed('', FormType::class, null, [
+            'action'          => $this->generateUrl('demo_logout'),
+            'method'          => 'POST',
+            'csrf_field_name' => '_csrf_token',
+            'csrf_token_id'   => 'logout',
+            'attr'            => ['data-turbo' => 'false', 'data-testid' => 'logout-form'],
+        ]);
+
+        return $this->render('demo/_logout.html.twig', ['form' => $form->createView()]);
     }
 
     /**

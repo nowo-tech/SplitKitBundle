@@ -13,7 +13,12 @@ use function sprintf;
  */
 final class SequentialIdGenerator implements IdGeneratorInterface
 {
-    private int $next = 0;
+    /**
+     * @param int $next the number before the first id (two generators on one database use distinct ranges)
+     */
+    public function __construct(private int $next = 0)
+    {
+    }
 
     /**
      * {@inheritDoc}
