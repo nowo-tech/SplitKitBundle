@@ -43,7 +43,7 @@ nowo_split_kit:
         manager_roles: []              # roles of ledger managers (default: nobody)
         access_checker: null           # service id of a SplitKitAccessCheckerInterface
         allow_unauthenticated: false   # demos only: HTTP calls without a security user use canForActor()
-    actor_resolver: null               # service id of a SplitActorResolverInterface
+    actor_resolver: null               # service id of a SplitActorResolverInterface (SplitUserActorResolverInterface maps users)
     config_provider: null              # service id of a SplitKitConfigProviderInterface (REQ-RUNTIME-004)
     scheduler:
         enabled: false                 # schedule "nowo_split_kit": purge idempotency records older than ttl
@@ -87,7 +87,7 @@ keeps settings in its database (for instance through InstanceSettings) implement
 | `doctrine.mapping` | `attribute` | `xml` |
 | `doctrine.connection` | `default` | same or a separate connection |
 | `security.access_checker` | default checker + `manager_roles` | own adapter over your membership model |
-| `actor_resolver` | default (security user identifier) | own resolver (account UUID) |
+| `actor_resolver` | default (security user identifier) | own `SplitUserActorResolverInterface` (account UUID; e-mail identifiers) |
 | Events | Symfony dispatcher | mapped to your outbox / bus by a listener |
 
 See [USAGE.md](USAGE.md) for both paths.

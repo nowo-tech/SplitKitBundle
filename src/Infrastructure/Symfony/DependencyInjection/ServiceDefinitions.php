@@ -151,6 +151,7 @@ final class ServiceDefinitions
         $container->setDefinition(ConfigurableSplitKitAccessChecker::class, new Definition(ConfigurableSplitKitAccessChecker::class, [
             $config['security']['manager_roles'],
             new Reference('security.role_hierarchy', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+            new Reference(SplitActorResolverInterface::class),
         ]));
         $container->setAlias(SplitKitAccessCheckerInterface::class, $config['security']['access_checker'] ?? ConfigurableSplitKitAccessChecker::class);
         $container->setDefinition(SplitKitGuard::class, new Definition(SplitKitGuard::class, [
@@ -158,6 +159,7 @@ final class ServiceDefinitions
             new Reference('event_dispatcher'),
             $config['security']['allow_unauthenticated'],
             $tokens,
+            new Reference(SplitActorResolverInterface::class),
         ]));
         $container->setAlias(SplitAccessGateInterface::class, SplitKitGuard::class);
         if (class_exists(Voter::class)) {

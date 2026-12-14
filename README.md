@@ -60,8 +60,9 @@ UiKit pages and a JSON API arrive in 0.2.0; see [docs/ROADMAP.md](docs/ROADMAP.m
 composer require nowo-tech/split-kit-bundle
 ```
 
-With Symfony Flex the recipe registers the bundle and writes `config/packages/nowo_split_kit.yaml`. Create the bundle
-tables with your migrations or the Doctrine schema tool ([docs/INSTALLATION.md](docs/INSTALLATION.md)).
+The recipe registers the bundle and writes `config/packages/nowo_split_kit.yaml`; until it is published on
+`symfony/recipes-contrib`, Flex only registers the bundle and you copy the file yourself ([docs/RECIPE.md](docs/RECIPE.md)).
+Create the bundle tables with your migrations or the Doctrine schema tool ([docs/INSTALLATION.md](docs/INSTALLATION.md)).
 
 ## Quick start
 
@@ -121,6 +122,7 @@ bob and carol, balances, suggested transfers, forms to add an expense and record
 ## Documentation
 
 - [Installation](docs/INSTALLATION.md)
+- [Flex recipe](docs/RECIPE.md)
 - [Configuration](docs/CONFIGURATION.md)
 - [Usage](docs/USAGE.md)
 - [Contributing](docs/CONTRIBUTING.md)

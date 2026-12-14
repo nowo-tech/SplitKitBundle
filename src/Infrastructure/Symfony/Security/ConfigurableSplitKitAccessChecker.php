@@ -9,13 +9,17 @@ use Nowo\SplitKitBundle\Domain\Model\ActorRef;
 use Nowo\SplitKitBundle\Domain\Model\LedgerRef;
 use Nowo\SplitKitBundle\Domain\Model\MemberRef;
 use Nowo\SplitKitBundle\Domain\Model\SplitAction;
+use Nowo\SplitKitBundle\Domain\Port\SplitActorResolverInterface;
 use Nowo\SplitKitBundle\Domain\Port\SplitKitAccessCheckerInterface;
+use Nowo\SplitKitBundle\Domain\Port\SplitUserActorResolverInterface;
 use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 
 /**
  * The default policy (contract section 11.3), deny by default. The actor is a member when an `Active` member has the
- * actor's ref; a manager holds one of `security.manager_roles` (default none: nobody).
+ * actor's ref; a manager holds one of `security.manager_roles` (default none: nobody). A security user's actor is
+ * the actor resolver's `actorFor($user)` when it implements {@see SplitUserActorResolverInterface}, else the user
+ * identifier.
  *
  * | Action | Rule |
  * |---|---|
@@ -31,8 +35,11 @@ final readonly class ConfigurableSplitKitAccessChecker implements SplitKitAccess
     /**
      * @param list<string> $managerRoles
      */
-    public function __construct(private array $managerRoles = [], private ?RoleHierarchyInterface $roleHierarchy = null)
-    {
+    public function __construct(
+        private array $managerRoles = [],
+        private ?RoleHierarchyInterface $roleHierarchy = null,
+        private ?SplitActorResolverInterface $actors = null,
+    ) {
     }
 
     /**
@@ -48,11 +55,15 @@ final readonly class ConfigurableSplitKitAccessChecker implements SplitKitAccess
      */
     public function can(?object $user, SplitAction $action, LedgerRef $ledger, SplitSubject $subject): bool
     {
-        if (!$user instanceof UserInterface || $user->getUserIdentifier() === '') {
+        if (!$user instanceof UserInterface) {
+            return false;
+        }
+        $actor = $this->actors instanceof SplitUserActorResolverInterface ? $this->actors->actorFor($user) : SecurityActorResolver::fromIdentifier($user->getUserIdentifier());
+        if (!$actor instanceof ActorRef || $actor->value === ActorRef::SYSTEM) {
             return false;
         }
 
-        return $this->decide(new ActorRef($user->getUserIdentifier()), $action, $subject, $this->isManager($user));
+        return $this->decide($actor, $action, $subject, $this->isManager($user));
     }
 
     /**

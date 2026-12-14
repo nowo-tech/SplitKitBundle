@@ -10,6 +10,8 @@ use Nowo\SplitKitBundle\Domain\Model\SplitMode;
 
 use function count;
 
+use const PHP_INT_MAX;
+
 /**
  * Splits a total in minor units among participants (contract section 7). Pure and deterministic: participants are
  * sorted by member ref byte order, so the input order never matters; parts always add up to the total; leftover
@@ -110,7 +112,7 @@ final class Splitter
     }
 
     /**
-     * Exact amounts that add up to the total.
+     * Exact amounts that add up to the total (`EXACT_SUM_MISMATCH` with the sum of all parts otherwise).
      *
      * @param list<SplitPart> $parts
      *
@@ -124,10 +126,8 @@ final class Splitter
         $out = [];
         foreach ($parts as $part) {
             $value = self::value($part);
-            if ($value > $total) {
-                throw new InvalidSplitException(InvalidSplitException::EXACT_SUM_MISMATCH, ['sumMinor' => $value, 'totalMinor' => $total]);
-            }
-            $sum += $value;
+            // Saturating sum: `sumMinor` is the sum of every part (capped at PHP_INT_MAX), never one part.
+            $sum   = $value > PHP_INT_MAX - $sum ? PHP_INT_MAX : $sum + $value;
             $out[] = new SplitShare($part->member, $value, $value);
         }
         if ($sum !== $total) {

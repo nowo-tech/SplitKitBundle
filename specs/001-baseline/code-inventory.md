@@ -118,6 +118,7 @@ catalogues; `src/Testing` ships with the package and counts as production). Audi
 | `src/Domain/Port/SplitAuditSinkInterface.php` | Audit and events | FR-AUDIT-001 |
 | `src/Domain/Port/SplitKitAccessCheckerInterface.php` | Access | FR-ACCESS-001 |
 | `src/Domain/Port/SplitKitConfigProviderInterface.php` | Bundle and DI | FR-BUNDLE-002 |
+| `src/Domain/Port/SplitUserActorResolverInterface.php` | Access | FR-ACCESS-001, FR-ACCESS-002 (0.1.1) |
 | `src/Domain/Port/WriteRunnerInterface.php` | Concurrency and idempotency | FR-CONC-001 |
 | `src/Domain/Split/SplitPart.php` | Split, balances, transfers | FR-SPLIT-001 |
 | `src/Domain/Split/SplitShare.php` | Split, balances, transfers | FR-SPLIT-001 |

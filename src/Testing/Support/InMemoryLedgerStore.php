@@ -187,9 +187,9 @@ final class InMemoryLedgerStore implements LedgerStoreInterface
     }
 
     /**
-     * The settlement of the ledger.
+     * {@inheritDoc}
      */
-    private function findSettlement(LedgerId $ledger, SettlementId $settlement): ?Settlement
+    public function findSettlement(LedgerId $ledger, SettlementId $settlement): ?Settlement
     {
         $found = $this->settlements[$settlement->value] ?? null;
 
@@ -294,6 +294,21 @@ final class InMemoryLedgerStore implements LedgerStoreInterface
     public function findIdempotency(LedgerId $ledger, ActorRef $actor, OperationName $operation, IdempotencyKey $key): ?IdempotencyRecord
     {
         return $this->idempotency[self::idempotencyKey($ledger, $actor, $operation, $key)] ?? null;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function latestRecordedSettlementRevision(LedgerId $ledger): ?int
+    {
+        $latest = null;
+        foreach ($this->settlements as $settlement) {
+            if ($settlement->ledgerId->equals($ledger) && $settlement->status === SettlementStatus::Recorded) {
+                $latest = max($latest ?? $settlement->ledgerRevision, $settlement->ledgerRevision);
+            }
+        }
+
+        return $latest;
     }
 
     /**

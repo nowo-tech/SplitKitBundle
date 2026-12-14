@@ -30,7 +30,7 @@
 | `WriteRunnerInterface` | `DbalWriteRunner` (transaction-doctrine) | — (internal) |
 | `SplitKitAccessCheckerInterface` | `ConfigurableSplitKitAccessChecker` | `security.access_checker` |
 | `SplitAccessGateInterface` | `SplitKitGuard` | — |
-| `SplitActorResolverInterface` | `SecurityActorResolver` | `actor_resolver` |
+| `SplitActorResolverInterface` (optionally `SplitUserActorResolverInterface`: `actorFor($user)`) | `SecurityActorResolver` | `actor_resolver` |
 | `SplitKitConfigProviderInterface` | `StaticConfigProvider` | `config_provider` |
 | `SplitAuditSinkInterface` | `AuditKitSplitAuditSink` or `PsrLogAuditSink` | `audit.sink` |
 | `CurrencyExponentProviderInterface` | `CurrencyKitExponentProvider` when CurrencyKit is installed, else none | a service with the id `nowo_split_kit.exponent_provider` |

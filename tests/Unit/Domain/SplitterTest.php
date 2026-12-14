@@ -92,6 +92,35 @@ final class SplitterTest extends TestCase
         }
     }
 
+    /**
+     * `sumMinor` is the sum of every part, not the offending one; saturated at PHP_INT_MAX.
+     *
+     * @param array<string, int> $parts
+     */
+    #[Test]
+    #[DataProvider('exactMismatches')]
+    public function anExactMismatchReportsTheSumOfAllParts(int $total, array $parts, int $sum): void
+    {
+        try {
+            Splitter::split($total, SplitMode::Exact, self::parts($parts));
+            self::fail('Split accepted.');
+        } catch (InvalidSplitException $e) {
+            self::assertSame(InvalidSplitException::EXACT_SUM_MISMATCH, $e->rule);
+            self::assertSame($sum, $e->parameters()['sumMinor']);
+            self::assertSame($total, $e->parameters()['totalMinor']);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{0: int, 1: array<string, int>, 2: int}>
+     */
+    public static function exactMismatches(): iterable
+    {
+        yield 'one part above the total' => [10, ['a' => 4, 'b' => 11], 15];
+        yield 'short' => [10, ['a' => 4, 'b' => 5], 9];
+        yield 'saturated' => [10, ['a' => PHP_INT_MAX, 'b' => 5], PHP_INT_MAX];
+    }
+
     #[Test]
     public function itRefusesDuplicatesAndTooManyParticipants(): void
     {
@@ -189,3 +218,4 @@ final class SplitterTest extends TestCase
         return $out;
     }
 }
+use const PHP_INT_MAX;

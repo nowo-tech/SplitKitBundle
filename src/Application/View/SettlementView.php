@@ -8,7 +8,7 @@ use DateTimeImmutable;
 use Nowo\SplitKitBundle\Domain\Model\SettlementStatus;
 
 /**
- * A settlement as seen by the host.
+ * A settlement as seen by the host; `ledgerRevision` is the ledger revision it was recorded at.
  */
 final readonly class SettlementView
 {
@@ -27,6 +27,7 @@ final readonly class SettlementView
         public ?DateTimeImmutable $voidedAt = null,
         public ?string $voidedBy = null,
         public ?string $voidReason = null,
+        public int $ledgerRevision = 0,
     ) {
     }
 }

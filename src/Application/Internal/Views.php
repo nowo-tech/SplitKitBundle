@@ -71,10 +71,13 @@ final readonly class Views
     }
 
     /**
-     * An expense view at its current revision.
+     * An expense view at its current revision. `$latestSettlement`: the highest ledger revision of a still-recorded
+     * settlement of the ledger (null: none); `$reasonAfterSettlement`: `audit.require_reason_after_settlement`.
      */
-    public function expense(Expense $expense, ExpenseRevision $current): ExpenseView
+    public function expense(Expense $expense, ExpenseRevision $current, ?int $latestSettlement = null, bool $reasonAfterSettlement = false): ExpenseView
     {
+        $later = $latestSettlement !== null && $latestSettlement > $expense->ledgerRevision;
+
         return new ExpenseView(
             $expense->id->value,
             $expense->status,
@@ -84,6 +87,9 @@ final readonly class Views
             $expense->voidedAt,
             $expense->voidedBy?->value,
             $expense->voidReason,
+            $expense->ledgerRevision,
+            $later,
+            $later && $reasonAfterSettlement,
         );
     }
 
@@ -104,6 +110,7 @@ final readonly class Views
             $settlement->voidedAt,
             $settlement->voidedBy?->value,
             $settlement->voidReason,
+            $settlement->ledgerRevision,
         );
     }
 }

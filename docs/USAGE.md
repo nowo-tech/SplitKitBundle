@@ -43,6 +43,38 @@ Every operation takes a `SplitContext` (the last argument):
 | `SplitContext::host(ActorRef)` | Your own Application code (a use case, a listener, a job) | Managing ledgers and members is granted; the rest goes through `canForActor()` |
 | `SplitContext::console(?ActorRef)` | Console commands | Granted (the operator is trusted) |
 
+On the HTTP channel the security user is bound to its actor: by default the user identifier is the actor ref. When your
+identifiers are not your member refs (e-mail sign-in, member refs that are your own ids), give `actor_resolver` a
+service that implements `SplitUserActorResolverInterface`: `current()` for the current token and `actorFor($user)` for
+a given user, with the same answer. The guard, the voter and the default checker then bind a user to `actorFor($user)`,
+so the HTTP channel works without falling back to `SplitContext::host()`:
+
+```php
+final readonly class AccountActorResolver implements SplitUserActorResolverInterface
+{
+    public function __construct(private Security $security, private AccountDirectory $accounts) {}
+
+    public function current(): ?ActorRef
+    {
+        $user = $this->security->getUser();
+
+        return $user === null ? null : $this->actorFor($user);
+    }
+
+    public function actorFor(object $user): ?ActorRef
+    {
+        $id = $user instanceof UserInterface ? $this->accounts->idOf($user->getUserIdentifier()) : null;
+
+        return $id === null ? null : new ActorRef($id);
+    }
+}
+```
+
+```yaml
+nowo_split_kit:
+    actor_resolver: App\Split\AccountActorResolver
+```
+
 ## Standard Symfony host
 
 ```php
@@ -145,9 +177,16 @@ The split rules (equal, exact, basis points, shares, largest remainder, ties by 
 | `balances(ref)` | `BalanceView`: `balances` (`MemberBalance` per member, sorted by ref byte order) and `suggested` (`TransferPlan`: `algorithm`, `minimal`, `transfers`) |
 | `expenses(ref, ?after, limit)` / `settlements(ref, ?after, limit)` | `Page` (keyset by `created_at`, `id`; 50 per page) |
 | `expense(ref, id)` / `history(ref, id)` | `ExpenseView` / `ExpenseHistory` (every revision with its shares) |
+| `settlement(ref, id)` | `SettlementView` (`SPLIT_016` when it is not in this ledger) |
 | `exportMemberData(memberRef)` | Art. 15 / 20 export, see [PRIVACY.md](PRIVACY.md) |
 
 The ledger `revision` grows on every write: use it as an ETag.
+
+`ExpenseView` tells a form what a correction or a void will need before it is sent: `ledgerRevision` (the ledger
+revision the expense was created at), `hasLaterSettlement` (a still-recorded settlement came after it: the action is
+`SPLIT_EXPENSE_CORRECT_SETTLED`) and `reasonRequired` (`hasLaterSettlement` while
+`audit.require_reason_after_settlement`). They are read without a lock; the write unit checks again.
+`SettlementView::$ledgerRevision` is the revision the settlement was recorded at.
 
 ### Amounts from user input
 
@@ -204,6 +243,10 @@ or note): `LedgerCreatedEvent`, `MemberAddedEvent`, `MemberLeftEvent`, `MemberEr
 `LedgerBalancesChangedEvent` (all extend `SplitLedgerEvent`: ledger, ledger revision, actor, channel, time). A
 replayed call dispatches nothing.
 
+Inside a host transaction the events wait for its commit and may run during a later call (the bundle's next write, or
+the end of the request, command or message): a listener takes the actor and channel **from the event**, never from the
+current security token or a "current actor" service ([CONCURRENCY.md](CONCURRENCY.md#host-options)).
+
 ## Access mapping
 
 | Voter attribute (`SplitAction`) | Default rule |
@@ -230,7 +273,20 @@ final class PlanMembershipCheckerTest extends SplitKitAccessCheckerContractTestC
 ```
 
 It proves: everything denied without a user, a stranger denied, settled corrections for managers only, settlements
-only by a party.
+only by a party, and, as a baseline, that a member may view the ledger. The baseline fails when your checker refuses
+the kit's refs for their shape (it would otherwise pass every denial without testing anything): the refs default to
+short names (`contract-ledger`, `alice`, `bob`, `carol`, `mallory`); override them with refs of your shape.
+`createPlainUser()` receives the actor ref of a member (`memberRef(...)->value`): with an identifier mapping
+(`SplitUserActorResolverInterface`), return a user whose `actorFor()` is that ref.
+
+```php
+protected function ledgerRef(): LedgerRef { return new LedgerRef('0193b0a1-0000-7000-8000-0000000001ed'); }
+
+protected function memberRef(string $role): MemberRef
+{
+    return new MemberRef(self::MEMBER_IDS[$role]);   // one UUID per role: alice, bob, carol, mallory
+}
+```
 
 ## Console
 
