@@ -37,8 +37,9 @@ First release (0.1.0): core, storage, access port, console and demo ([CONTRACT.m
 - Access: `SPLIT_*` voter, deny-by-default `ConfigurableSplitKitAccessChecker` (settlements by a party only, Q-SPL-6;
   settled corrections by managers with a reason, Q-SPL-4), `nowo_split_kit.access_check` event, access re-checked
   inside the write unit; `SplitKitAccessCheckerContractTestCase` for host checkers.
-- Events after commit (ids only; inside a host transaction after its outermost commit and dropped on its rollback,
-  through the `AfterCommitMiddleware` DBAL middleware), audit sink with an AuditKit bridge (log channel `split_kit` otherwise), CurrencyKit
+- Events after commit (ids only; inside a host transaction after its outermost commit, once no transaction is open
+  on the connection, and dropped on its rollback, through the `AfterCommitMiddleware` DBAL middleware and
+  `AfterCommitQueue`), audit sink with an AuditKit bridge (log channel `split_kit` otherwise), CurrencyKit
   exponent bridge, Scheduler bridge for the idempotency purge.
 - `LedgerMaintenance::verify()` logs a failing audit sink after a repair instead of reporting the repair as failed.
 - Console: `nowo:split-kit:ledger:show`, `verify`, `member:erase`, `ledger:purge`, `idempotency:purge`.

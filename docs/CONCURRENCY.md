@@ -10,6 +10,7 @@ own transaction, and when the database refuses a write because of a lock conflic
 - [The ledger lock](#the-ledger-lock)
 - [Reads after the lock and REPEATABLE READ](#reads-after-the-lock-and-repeatable-read)
 - [Idempotency under concurrency](#idempotency-under-concurrency)
+- [MySQL binary log format](#mysql-binary-log-format)
 - [Conflict codes](#conflict-codes)
 - [Rules applied](#rules-applied)
 - [Host options](#host-options)
@@ -47,8 +48,9 @@ own transaction, and when the database refuses a write because of a lock conflic
    6. commit.
 3. After the commit: events, then the audit record. When the unit joined a **host transaction**, they wait for the
    host's outermost commit and are dropped if the host rolls back (REQ-ARCH-001 rule 7; a DBAL middleware on the
-   bundle's connection reports the commit, see [Host options](#host-options)). A replay or a no-op dispatches and
-   audits nothing.
+   bundle's connection reports the commit, see [Host options](#host-options)). They never run inside the commit
+   itself, only once the connection is back at nesting level 0 with no transaction open, so a listener or an audit
+   sink may write on the same connection in its own transaction. A replay or a no-op dispatches and audits nothing.
 
 On a deadlock, lock-wait timeout or serialization failure the whole unit is replayed (up to
 `transaction.max_replays`, full jitter); every attempt re-reads and re-locks everything, nothing is kept from an earlier
@@ -91,6 +93,13 @@ The idempotency record is looked up after the ledger lock and written in the sam
 key sent twice at once gives one fact: the second call waits on the ledger lock, then finds the record and returns the
 original result (`replayed: true`). A request with the same key but different content gets `SPLIT_008`.
 
+## MySQL binary log format
+
+On MySQL / MariaDB the bundle's own transactions run at READ COMMITTED. With binary logging enabled, the server needs
+`binlog_format` **ROW** (the default since MySQL 5.7.7 and in MariaDB 10.2.4+) or **MIXED**: under `STATEMENT`,
+writes at READ COMMITTED fail with error 1665 ("Cannot execute statement: impossible to write to binary log since
+BINLOG_FORMAT = STATEMENT and at least one table uses a storage engine limited to row-based logging…").
+
 ## Conflict codes
 
 | Code | Meaning | Console exit | Safe to retry |
@@ -117,10 +126,15 @@ these codes with 409 (or 503), `Retry-After` and `X-Conflict-Code`.
 
 - **Same connection** (default): call the bundle inside your transaction when your own write and the ledger write
   must commit together (for example "plan finished" + `lockLedger`). Your rollback undoes the bundle's write, and the
-  bundle's events and audit wait for your outermost commit (dropped on rollback). This needs the bundle's DBAL
-  middleware (`AfterCommitMiddleware`, tag `doctrine.middleware` on `doctrine.connection`, registered automatically
-  with DoctrineBundle); on a connection built without it, events and audit run right after the unit. Work still held
-  at the end of the request, command or message (a transaction that never committed) is dropped with a warning. A
+  bundle's events and audit wait for your outermost commit (dropped on rollback). The middleware
+  (`AfterCommitMiddleware`, tag `doctrine.middleware` on `doctrine.connection`, registered automatically with
+  DoctrineBundle) only marks them committed during the driver COMMIT, when DBAL still reports an open level; they run
+  after it, once no transaction is open: at the bundle's next write on that connection, or at the end of the main
+  request (`kernel.finish_request`, before the response is sent), console command or Messenger message, whichever
+  comes first. Call `AfterCommitQueue::drain()` (service `Nowo\SplitKitBundle\Infrastructure\Dbal\AfterCommit\AfterCommitQueue`)
+  right after your commit if you need them sooner. On a connection built without the middleware, events and audit
+  run right after the unit. Work that cannot run at the end of the request, command or message (a transaction that
+  never committed, or one still open) is dropped with a warning. A
   rollback to one of **your** savepoints that encloses the unit while the outer transaction commits is not seen by the
   middleware: avoid wrapping bundle calls in savepoints you roll back.
 - **Another connection**: the bundle commits on its own; make your side idempotent (the bundle's operations are).

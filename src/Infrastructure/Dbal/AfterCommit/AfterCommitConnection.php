@@ -28,7 +28,8 @@ final class AfterCommitConnection extends AbstractConnectionMiddleware
     }
 
     /**
-     * Commits, then runs the work held for this connection.
+     * Commits, then marks the work held for this connection as committed (it runs later, once DBAL is back at nesting
+     * level 0: never inside this driver commit).
      */
     public function commit(): void
     {

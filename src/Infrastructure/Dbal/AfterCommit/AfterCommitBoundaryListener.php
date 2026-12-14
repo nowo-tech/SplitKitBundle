@@ -7,9 +7,10 @@ namespace Nowo\SplitKitBundle\Infrastructure\Dbal\AfterCommit;
 use Symfony\Component\HttpKernel\Event\FinishRequestEvent;
 
 /**
- * Drops the work of {@see AfterCommitQueue} still held at the end of a unit of work: the end of the main request
- * (`kernel.finish_request`), `kernel.terminate`, `console.terminate` and the Messenger worker events. Needed in
- * FrankenPHP worker mode, where `kernel.reset` does not run between requests.
+ * At the end of a unit of work (the end of the main request, `kernel.finish_request`, before the response is sent;
+ * `kernel.terminate`, `console.terminate` and the Messenger worker events) runs the committed work of
+ * {@see AfterCommitQueue} (the host's transaction is over) and drops what cannot run. Needed in FrankenPHP worker mode,
+ * where `kernel.reset` does not run between requests.
  */
 final readonly class AfterCommitBoundaryListener
 {
@@ -26,7 +27,7 @@ final readonly class AfterCommitBoundaryListener
     public function onFinishRequest(FinishRequestEvent $event): void
     {
         if ($event->isMainRequest()) {
-            $this->queue->reset();
+            $this->onBoundary();
         }
     }
 
@@ -35,6 +36,7 @@ final readonly class AfterCommitBoundaryListener
      */
     public function onBoundary(): void
     {
+        $this->queue->drain();
         $this->queue->reset();
     }
 }

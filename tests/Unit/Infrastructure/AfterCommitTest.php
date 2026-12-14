@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\SplitKitBundle\Tests\Unit\Infrastructure;
 
+use ArrayObject;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\MySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
@@ -27,40 +28,63 @@ use Symfony\Component\HttpKernel\HttpKernelInterface;
 final class AfterCommitTest extends TestCase
 {
     #[Test]
-    public function heldWorkRunsAtTheCommitAndAFailureIsLogged(): void
+    public function committedWorkRunsOnlyOnceTheConnectionIsBackAtLevelZero(): void
     {
         $logger = new RecordingLogger();
         $queue  = new AfterCommitQueue($logger);
         $native = new stdClass();
-        $ran    = [];
-        $queue->hold($native, static function (): never {
+        /** @var ArrayObject<string, int> $state */
+        $state      = new ArrayObject(['level' => 1]);
+        $connection = $this->createMock(Connection::class);
+        $connection->method('getTransactionNestingLevel')->willReturnCallback(static fn (): int => (int) $state['level']);
+        $connection->method('isTransactionActive')->willReturnCallback(static fn (): bool => $state['level'] > 0);
+        /** @var ArrayObject<int, string> $ran */
+        $ran = new ArrayObject();
+        $queue->hold($native, $connection, static function (): never {
             throw new RuntimeException('listener down');
         });
-        $queue->hold($native, static function () use (&$ran): void {
+        $queue->hold($native, $connection, static function () use ($ran): void {
             $ran[] = 'second';
         });
-        $queue->committed($native);
 
-        self::assertSame(['second'], $ran);
+        self::assertSame(0, $queue->drain());
+        // The driver COMMIT: DBAL still reports level 1 until it returns, so nothing may run (QSA-v-1).
+        $queue->committed($native);
+        self::assertSame(0, $queue->drain());
+        self::assertSame([], $ran->getArrayCopy());
+        self::assertSame(2, $queue->heldCount());
+
+        $state['level'] = 0;
+        self::assertSame(2, $queue->drain());
+        self::assertSame(['second'], $ran->getArrayCopy());
         self::assertSame('Split kit after-commit work failed after the host transaction committed.', $logger->last()['message']);
         self::assertSame(0, $queue->heldCount());
     }
 
     #[Test]
-    public function theMainRequestEndDropsHeldWorkButASubRequestDoesNot(): void
+    public function aRollbackDropsPendingWorkAndTheBoundaryRunsCommittedWork(): void
     {
-        $queue    = new AfterCommitQueue();
-        $listener = new AfterCommitBoundaryListener($queue);
-        $kernel   = $this->createStub(HttpKernelInterface::class);
-        $queue->hold(new stdClass(), static function (): void {
+        $queue      = new AfterCommitQueue();
+        $listener   = new AfterCommitBoundaryListener($queue);
+        $kernel     = $this->createStub(HttpKernelInterface::class);
+        $connection = $this->connection(new MySQLPlatform(), false);
+        $rolled     = new stdClass();
+        $done       = new stdClass();
+        /** @var ArrayObject<int, string> $ran */
+        $ran = new ArrayObject();
+        $queue->hold($rolled, $connection, static function () use ($ran): void {
+            $ran[] = 'rolled back';
         });
-        $native = new stdClass();
-        $queue->hold($native, static function (): void {
+        $queue->rolledBack($rolled);
+        $queue->hold($done, $connection, static function () use ($ran): void {
+            $ran[] = 'committed';
         });
+        $queue->committed($done);
 
         $listener->onFinishRequest(new FinishRequestEvent($kernel, new Request(), HttpKernelInterface::SUB_REQUEST));
-        self::assertSame(1, $queue->heldCount());
+        self::assertSame([], $ran->getArrayCopy());
         $listener->onFinishRequest(new FinishRequestEvent($kernel, new Request(), HttpKernelInterface::MAIN_REQUEST));
+        self::assertSame(['committed'], $ran->getArrayCopy());
         self::assertSame(0, $queue->heldCount());
     }
 

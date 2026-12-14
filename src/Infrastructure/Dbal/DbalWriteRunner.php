@@ -27,8 +27,10 @@ use function is_object;
  * under that lock) without locking anything, so writers of different ledgers never wait for each other (QSA-1). A
  * unit nested in a host transaction keeps the host's level and uses locking reads.
  *
- * {@see afterCommit()} holds events and audit until the host's outermost commit when the unit joined a host
- * transaction (REQ-ARCH-001 rule 7), through the {@see AfterCommitQueue} of the connection's middleware.
+ * {@see afterCommit()} holds events and audit when the unit joined a host transaction (REQ-ARCH-001 rule 7), through
+ * the {@see AfterCommitQueue} of the connection's middleware: dropped if the host rolls back, run after its commit once
+ * the connection is back at nesting level 0 (at the next write of the bundle or at the end of the request, command or
+ * message; QSA-v-1).
  */
 final readonly class DbalWriteRunner implements WriteRunnerInterface
 {
@@ -51,6 +53,9 @@ final readonly class DbalWriteRunner implements WriteRunnerInterface
      */
     public function write(callable $work): mixed
     {
+        // Work of an earlier host transaction that has committed since runs first (only at nesting level 0).
+        $this->afterCommit?->drain();
+
         // @igor-ignore - the write unit only calls the closure (once per attempt) and keeps nothing.
         return $this->writeUnit->run(function () use ($work): mixed {
             if (!$this->connection->isTransactionActive() && $this->isMySql()) {
@@ -69,11 +74,12 @@ final readonly class DbalWriteRunner implements WriteRunnerInterface
         if ($this->connection->isTransactionActive() && $this->afterCommit instanceof AfterCommitQueue) {
             $native = $this->connection->getNativeConnection();
             if (is_object($native) && $this->afterCommit->observes($native)) {
-                $this->afterCommit->hold($native, Closure::fromCallable($work));
+                $this->afterCommit->hold($native, $this->connection, Closure::fromCallable($work));
 
                 return;
             }
         }
+        $this->afterCommit?->drain();
         $work();
     }
 

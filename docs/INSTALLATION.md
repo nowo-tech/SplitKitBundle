@@ -51,8 +51,8 @@ yourself; every key is optional ([CONFIGURATION.md](CONFIGURATION.md)).
 
 | Database | Notes |
 | --- | --- |
-| MySQL 8.4, MySQL 9.x | Ref and key columns get `utf8mb4_0900_bin` (binary, NO PAD) through the mapping listener |
-| MariaDB 11.4 | Ref and key columns get `utf8mb4_nopad_bin` |
+| MySQL 8.4, MySQL 9.x | Ref and key columns get `utf8mb4_0900_bin` (binary, NO PAD) through the mapping listener; with binary logging, `binlog_format` ROW (default) or MIXED, never STATEMENT ([why](CONCURRENCY.md#mysql-binary-log-format)) |
+| MariaDB 11.4 | Ref and key columns get `utf8mb4_nopad_bin`; `binlog_format` ROW or MIXED, as for MySQL |
 | PostgreSQL 16+ | Text compares exactly by default; refs are sorted in PHP by byte order |
 | SQLite | Development and tests (`BINARY` collation; one writer at a time) |
 

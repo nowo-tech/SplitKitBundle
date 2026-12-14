@@ -139,8 +139,8 @@ configuration root is `nowo_split_kit` (strict). Main surfaces: `SplitOperations
 
 ### Audit and events
 
-- **FR-AUDIT-001**: Events after commit with ids only (after the host's outermost commit when a unit joined a host
-  transaction, dropped on its rollback); audit records through AuditKit or the log; an audit failure
+- **FR-AUDIT-001**: Events after commit with ids only (after the host's outermost commit, once no transaction is open,
+  when a unit joined a host transaction; dropped on its rollback); audit records through AuditKit or the log; an audit failure
   never undoes a write.
 
 ### Console

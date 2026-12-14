@@ -21,12 +21,16 @@ final class RecordingAuditSink implements SplitAuditSinkInterface
 
     public bool $fail = false;
 
+    /** A second sink every record is also written to (e.g. the AuditKit bridge). */
+    public ?SplitAuditSinkInterface $forward = null;
+
     public function record(SplitAuditRecord $record): void
     {
         if ($this->fail) {
             throw new RuntimeException('audit down');
         }
         $this->records[] = $record;
+        $this->forward?->record($record);
     }
 
     /**
