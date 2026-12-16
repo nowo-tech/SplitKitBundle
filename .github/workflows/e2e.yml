@@ -6,19 +6,9 @@ name: Demo e2e
 on:
   push:
     branches: [main]
+  # Not path-filtered: "Demo symfony8 Playwright e2e" is a required check, and a path-filtered workflow leaves it
+  # pending on light PRs (deps/docs), which blocks the merge.
   pull_request:
-    # Light mode (docs/GITHUB_CI.md#light-mode-for-deps-and-docs-only-prs): skipped when the PR only touches these.
-    # Only allowed because this workflow holds no required check (a path-filtered workflow leaves required checks pending).
-    paths-ignore:
-      - 'composer.json'
-      - 'composer.lock'
-      - 'demo/*/composer.json'
-      - 'demo/*/composer.lock'
-      - 'docs/**'
-      - '**.md'
-      - '.github/ISSUE_TEMPLATE/**'
-      - 'specs/**'
-      - '.cursor/**'
   workflow_dispatch:
 
 permissions:
