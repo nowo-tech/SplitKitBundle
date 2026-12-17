@@ -6,10 +6,12 @@ namespace Nowo\SplitKitBundle\Bridge\Scheduler;
 
 use Nowo\SplitKitBundle\Application\LedgerMaintenance;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
  * Handles {@see PurgeSplitIdempotency}: deletes the idempotency records older than `idempotency.ttl`.
  */
+#[AsMessageHandler(handles: PurgeSplitIdempotency::class)]
 final readonly class PurgeSplitIdempotencyHandler
 {
     /**

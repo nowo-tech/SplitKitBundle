@@ -2,11 +2,11 @@
 
 **Baseline spec**: [`spec.md`](spec.md)
 **Package**: `nowo-tech/split-kit-bundle`
-**Last audited**: 2026-12-14 (0.1.0 with the QSA fold, branch `feat/0.1.0`)
+**Last audited**: 2026-12-17 (0.1.1, REQ audit remediation)
 
 Scope: every file under `src/` (PHP classes, interfaces and enums, the Doctrine XML mappings, the translation
 catalogues; `src/Testing` ships with the package and counts as production). Audit command: `find src -type f | wc -l`
-→ **174**. Requirement IDs are defined in [`spec.md`](spec.md#functional-requirements).
+→ **175**. Requirement IDs are defined in [`spec.md`](spec.md#functional-requirements).
 
 | Source file | Spec section | Requirement IDs |
 | --- | --- | --- |

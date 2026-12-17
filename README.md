@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/nowo-tech/SplitKitBundle/actions/workflows/ci.yml/badge.svg)](https://github.com/nowo-tech/SplitKitBundle/actions/workflows/ci.yml) [![Packagist Version](https://img.shields.io/packagist/v/nowo-tech/split-kit-bundle.svg?style=flat)](https://packagist.org/packages/nowo-tech/split-kit-bundle) [![Packagist Downloads](https://img.shields.io/packagist/dt/nowo-tech/split-kit-bundle.svg)](https://packagist.org/packages/nowo-tech/split-kit-bundle) [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![PHP](https://img.shields.io/badge/PHP-8.2%2B-777BB4?logo=php)](https://php.net) [![Symfony](https://img.shields.io/badge/Symfony-7.4%20%7C%208.0%20%7C%208.1%20%7C%208.2-000000?logo=symfony)](https://symfony.com) [![GitHub stars](https://img.shields.io/github/stars/nowo-tech/SplitKitBundle.svg?style=social&label=Star)](https://github.com/nowo-tech/SplitKitBundle) [![Coverage](https://img.shields.io/badge/Coverage-100%25-brightgreen)](#tests-and-coverage)
 
+> ⭐ **Found this useful?** Install it from [Packagist](https://packagist.org/packages/nowo-tech/split-kit-bundle) and give it a star on [GitHub](https://github.com/nowo-tech/SplitKitBundle).
 
 **Group expense ledger for Symfony.** Members of a ledger (a trip, a dinner, a shared flat) record who paid what for
 whom; the bundle keeps exact balances in integer minor units, suggests the minimum transfers that settle everyone, and
@@ -122,7 +123,6 @@ bob and carol, balances, suggested transfers, forms to add an expense and record
 ## Documentation
 
 - [Installation](docs/INSTALLATION.md)
-- [Flex recipe](docs/RECIPE.md)
 - [Configuration](docs/CONFIGURATION.md)
 - [Usage](docs/USAGE.md)
 - [Contributing](docs/CONTRIBUTING.md)
@@ -138,6 +138,7 @@ bob and carol, balances, suggested transfers, forms to add an expense and record
 
 ### Additional documentation
 
+- [Flex recipe](docs/RECIPE.md)
 - [Algorithms (split, rounding, balances, transfers)](docs/ALGORITHMS.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Concurrency](docs/CONCURRENCY.md)
