@@ -11,7 +11,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 /**
  * Handles {@see PurgeSplitIdempotency}: deletes the idempotency records older than `idempotency.ttl`.
  */
-#[AsMessageHandler]
+#[AsMessageHandler(handles: PurgeSplitIdempotency::class)]
 final readonly class PurgeSplitIdempotencyHandler
 {
     /**

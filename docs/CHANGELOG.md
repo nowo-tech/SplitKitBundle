@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- `PurgeSplitIdempotencyHandler` carries `#[AsMessageHandler]` (the explicit service tag stays, behaviour unchanged).
+- `PurgeSplitIdempotencyHandler` carries `#[AsMessageHandler]` (`handles: PurgeSplitIdempotency::class`, since the handler takes no argument; the explicit service tag stays, behaviour unchanged).
 
 ## [0.1.1] - 2026-12-14
 
