@@ -9,6 +9,8 @@ Every key is optional; the tree is strict (an unknown key fails the container bu
 - [Settings table](#settings-table)
 - [Runtime settings provider](#runtime-settings-provider)
 - [Standard and DDD hosts](#standard-and-ddd-hosts)
+- [Messenger: purge message](#messenger-purge-message)
+- [Translation overrides](#translation-overrides)
 
 ## Full reference
 
@@ -91,3 +93,32 @@ keeps settings in its database (for instance through InstanceSettings) implement
 | Events | Symfony dispatcher | mapped to your outbox / bus by a listener |
 
 See [USAGE.md](USAGE.md) for both paths.
+
+## Messenger: purge message
+
+With `scheduler.enabled: true` the `nowo_split_kit` schedule dispatches `PurgeSplitIdempotency` (no payload) every
+`scheduler.frequency`; `PurgeSplitIdempotencyHandler` (`#[AsMessageHandler]`) deletes the idempotency records older than
+`idempotency.ttl`.
+
+- **Transport**: the message is routed by your `framework.messenger.routing`. Without a route it is handled
+  synchronously inside the scheduler worker (`messenger:consume scheduler_nowo_split_kit`); route it to an async
+  transport to run it elsewhere.
+- **Retries**: the handler is idempotent (a second run only deletes records that are still expired), so redelivery is
+  safe. Use the transport's `retry_strategy` (Symfony default: 3 attempts, exponential back-off).
+- **Failure transport**: set `framework.messenger.failure_transport` so a purge that exhausts its retries is kept for
+  `messenger:failed:retry`. The handler logs on the `split_kit` channel with the number of deleted records only (no
+  ids, no payload).
+
+## Translation overrides
+
+The catalogues live in the domain `NowoSplitKitBundle` (10 locales). The application has priority: create
+`translations/NowoSplitKitBundle.<locale>.yaml` (or `.xlf`) in the host, repeat only the keys you change, and Symfony
+falls back to the bundle value for every other key. Example, `translations/NowoSplitKitBundle.es.yaml`:
+
+```yaml
+split_kit:
+  error:
+    ledger_not_found: "Este libro no existe."
+```
+
+Run `bin/console cache:clear` after adding a file so the catalogue is rebuilt.

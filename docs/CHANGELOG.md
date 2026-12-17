@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- `PurgeSplitIdempotencyHandler` carries `#[AsMessageHandler]` (the explicit service tag stays, behaviour unchanged).
+
 ## [0.1.1] - 2026-12-14
 
 Patch: savepoint-aware after-commit events, reconnect-safe drain, test-wrapper isolation fallback, actor mapping for non-id identifiers and host-adoption fixes. See [UPGRADING](https://github.com/nowo-tech/SplitKitBundle/blob/v0.1.1/docs/UPGRADING.md#to-011).
