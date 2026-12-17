@@ -20,12 +20,25 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Light mode (docs/GITHUB_CI.md#light-mode-for-deps-and-docs-only-prs): no workflow-level paths-ignore (it would leave
+  # the required check pending forever); the job below is skipped instead, and a skipped job reports as passed.
+  changes:
+    name: Change scope (e2e)
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.classify.outputs.mode }}
+    steps:
+      - name: Classify the change
+        id: classify
+        uses: nowo-tech/ci-actions/changes@v1
+        with:
+          mode-variable: ${{ vars.NOWO_CI_PR_MODE }}
+
   e2e:
     name: Demo symfony8 Playwright e2e
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.mode != 'light' }}
     runs-on: ubuntu-latest
-    # Light mode switch (docs/GITHUB_CI.md#light-mode-for-deps-and-docs-only-prs): NOWO_CI_PR_MODE=light skips it on
-    # every PR (not a required check); push / dispatch always run it.
-    if: ${{ github.event_name != 'pull_request' || vars.NOWO_CI_PR_MODE != 'light' }}
     timeout-minutes: 45
 
     steps:
