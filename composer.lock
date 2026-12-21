@@ -5018,16 +5018,16 @@
         },
         {
             "name": "nowo-tech/audit-kit-bundle",
-            "version": "v2.4.1",
+            "version": "v2.5.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/nowo-tech/AuditKitBundle.git",
-                "reference": "4d2a5dcd612e0ed279ac9b2c34e050c37a92e368"
+                "reference": "c549482dc6d18be8cc500b81985e4d10f4e3926b"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/nowo-tech/AuditKitBundle/zipball/4d2a5dcd612e0ed279ac9b2c34e050c37a92e368",
-                "reference": "4d2a5dcd612e0ed279ac9b2c34e050c37a92e368",
+                "url": "https://api.github.com/repos/nowo-tech/AuditKitBundle/zipball/c549482dc6d18be8cc500b81985e4d10f4e3926b",
+                "reference": "c549482dc6d18be8cc500b81985e4d10f4e3926b",
                 "shasum": ""
             },
             "require": {
@@ -5054,10 +5054,14 @@
                 "twig/extra-bundle": "^3.12",
                 "twig/string-extra": "^3.12"
             },
+            "conflict": {
+                "nowo-tech/instance-settings-bundle": "<1.25"
+            },
             "require-dev": {
                 "friendsofphp/php-cs-fixer": "^3.0",
-                "igor-php/igor-php": "^0.10.0 || ^0.11.0",
+                "igor-php/igor-php": "^0.10.0 || ^0.11.0 || ^0.12.0",
                 "monolog/monolog": "^3.0",
+                "nowo-tech/instance-settings-bundle": "^1.25",
                 "nowo-tech/phpstan-frankenphp": "^1.0",
                 "phpstan/extension-installer": "^1.0",
                 "phpstan/phpstan": "^2.0",
@@ -5075,6 +5079,7 @@
             },
             "suggest": {
                 "monolog/monolog": "Adds correlation_id / caused_by to every log record (CorrelationLogProcessor)",
+                "nowo-tech/instance-settings-bundle": "Serve the action log purge retention from the database (runtime_settings.source: instance_settings, REQ-RUNTIME-004)",
                 "nowo-tech/migrations-kit-bundle": "Runs nowo:migrations:check-key-collations, which asserts the declared action log id columns against the live schema (REQ-SEC-006)",
                 "nowo-tech/ui-kit-bundle": "Styles the action log timeline partial (nowo-ui-* classes).",
                 "symfony/http-client": "Sends X-Correlation-Id on outgoing requests (correlation.http_client)",
@@ -5128,7 +5133,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-29T22:21:24+00:00"
+            "time": "2026-12-14T15:12:59+00:00"
         },
         {
             "name": "nowo-tech/correlation-contract",
@@ -10279,16 +10284,16 @@
         },
         {
             "name": "twig/extra-bundle",
-            "version": "v3.31.0",
+            "version": "v3.32.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/twigphp/twig-extra-bundle.git",
-                "reference": "c97881570a39593c7aa78bdd6b5e9838fb081fbf"
+                "reference": "6e062c19896ef8f4976e0bce5e3fc052ca7d7590"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/twigphp/twig-extra-bundle/zipball/c97881570a39593c7aa78bdd6b5e9838fb081fbf",
-                "reference": "c97881570a39593c7aa78bdd6b5e9838fb081fbf",
+                "url": "https://api.github.com/repos/twigphp/twig-extra-bundle/zipball/6e062c19896ef8f4976e0bce5e3fc052ca7d7590",
+                "reference": "6e062c19896ef8f4976e0bce5e3fc052ca7d7590",
                 "shasum": ""
             },
             "require": {
@@ -10301,6 +10306,7 @@
                 "league/commonmark": "^2.7",
                 "symfony/phpunit-bridge": "^7.4|^8.0",
                 "twig/cache-extra": "^3.0",
+                "twig/clock-extra": "^3.0",
                 "twig/cssinliner-extra": "^3.0",
                 "twig/html-extra": "^3.0",
                 "twig/inky-extra": "^3.0",
@@ -10337,7 +10343,7 @@
                 "twig"
             ],
             "support": {
-                "source": "https://github.com/twigphp/twig-extra-bundle/tree/v3.31.0"
+                "source": "https://github.com/twigphp/twig-extra-bundle/tree/v3.32.0"
             },
             "funding": [
                 {
@@ -10349,7 +10355,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-23T11:36:10+00:00"
+            "time": "2026-12-18T00:12:37+00:00"
         },
         {
             "name": "twig/string-extra",
@@ -10420,16 +10426,16 @@
         },
         {
             "name": "twig/twig",
-            "version": "v3.31.1",
+            "version": "v3.32.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/twigphp/Twig.git",
-                "reference": "6f6ec372231b53d1d564567a78beb8844cafa132"
+                "reference": "8e37d923b298a6a82023b741ec49db46bf443689"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/twigphp/Twig/zipball/6f6ec372231b53d1d564567a78beb8844cafa132",
-                "reference": "6f6ec372231b53d1d564567a78beb8844cafa132",
+                "url": "https://api.github.com/repos/twigphp/Twig/zipball/8e37d923b298a6a82023b741ec49db46bf443689",
+                "reference": "8e37d923b298a6a82023b741ec49db46bf443689",
                 "shasum": ""
             },
             "require": {
@@ -10484,7 +10490,7 @@
             ],
             "support": {
                 "issues": "https://github.com/twigphp/Twig/issues",
-                "source": "https://github.com/twigphp/Twig/tree/v3.31.1"
+                "source": "https://github.com/twigphp/Twig/tree/v3.32.1"
             },
             "funding": [
                 {
@@ -10496,7 +10502,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-24T12:48:40+00:00"
+            "time": "2026-12-21T07:59:46+00:00"
         }
     ],
     "aliases": [],
