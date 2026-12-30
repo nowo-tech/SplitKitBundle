@@ -572,7 +572,7 @@ labels, notes or member labels in audit context (amounts and ids only).
 
 ## 14. Optional UI (0.2.0; UiKit + FormKit, REQ-UI-001 / 003, REQ-DEMO-014 / 015)
 
-Mounted by the host under its own path with `{ledgerRef}` (e.g. `/plans/{planId}/expenses`, the second consumer app
+Mounted by the host under its own path with `{ledgerRef}` (e.g. `/plans/{planId}/expenses` or
 `/groups/{id}/split`); route names `nowo_split_kit_*`; container parameter `nowo_split_kit.ui_paths`.
 
 | Route (under the mount) | Page |
@@ -677,12 +677,10 @@ its own adapter calling the Application layer (the bundle API is not mounted); `
 `expectedRevision`; `Idempotency-Key` ⇒ settlement key. P-04 and P-05 map to the bundle's golden vectors and
 two-connection tests; the host keeps its own HTTP tests.
 
-**Second consumer app.** Could replace `ExpenseSplitter`, `BalanceCalculator`, `ExpenseShare`, the settlement rules of
-`SettlementController` and in-place expense edits. One
-ledger per `ExpenseGroup` (ref = group id, currency of the group with its real exponent), members = `GroupMember`
-ids, label from the encrypted display name kept host-side (`label` NULL in the bundle if the host prefers its
-encrypted copy). Migration: an import operation (0.3.0) writes historical expenses as **exact** splits with the stored
-`owedCents`, so balances stay identical to the cent, then a `verify`. Receipts, categories, Mercure and push stay in
+**Second consumer app.** Standard Symfony sketch: one ledger per expense group (ref = group id, currency of the group
+with its real exponent), members = the host's membership ids; the label may stay host-side (`label` NULL in the
+bundle). Migration: an import operation (0.3.0) writes historical expenses as **exact** splits with the stored
+per-member amounts, so balances stay identical to the cent, then a `verify`. Receipts, categories and realtime stay in
 the app, driven by bundle events.
 
 ## 20. Phases
