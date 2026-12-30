@@ -98,7 +98,7 @@ tag. The 0.1.0 deviations from this text are listed in section 24.
 | Source | Version read | What was read |
 |---|---|---|
 | First consumer app | Product and architecture notes, acceptance tests P-04 / P-05, OpenAPI (expenses, balances, settlements) | Rules, access table, ledger lock, API shapes |
-| open-fairshare | README, expense splitter, balance calculator, settlement controller, GDPR notes | Current algorithms and their rounding, parsing and concurrency gaps |
+| Second consumer app | private | Requirements source: rounding, parsing and concurrency cases the bundle must cover |
 | House rules | `BUNDLES_FULL_SPECS_DETAILS.md`, `BUNDLES_FIX_RULES.md` | REQ-ARCH-001 (rule 3 strict), REQ-ARCH-002, REQ-RUNTIME-002 / 003 / 004, REQ-SEC-006, REQ-UI-002 / 003, public API path rule |
 | Format template | SeedKitBundle contract | Section shape, access pattern, storage-by-DBAL pattern, phases, answers section |
 | Libraries / bundles | transaction-contract `v1.1.0`, transaction-doctrine `v1.10.1`, AuditKit `v2.2.0`, UiKit `v2.81.0`, FormKit `v2.25.1`, DoctrineDeadlockRetry `v3.2.0` | Write units + replay, `CommitLedger`, `ConflictCode`; `ActionLogRecorderInterface::record()`; deadlock-retry superseded here by write units |
@@ -109,21 +109,21 @@ tag. The 0.1.0 deviations from this text are listed in section 24.
 | # | Finding | Effect |
 |---|---|---|
 | F1 | Under MySQL / MariaDB `REPEATABLE READ`, a plain `SELECT` after the ledger lock can still read the snapshot taken by an earlier read of the **host's** open transaction, so a sum of expenses could miss a concurrent settlement and two settlements could both pass | Balances are materialised per member (`net_minor`) and read with **locking reads** (`FOR UPDATE`) after the ledger lock; locking reads always see the latest committed rows. No check is based on a non-locking read (§9.2) |
-| F2 | "Minimise transfer count" is NP-hard in general (zero-sum partition); open-fairshare uses a greedy pass with ties by collection order | Exact algorithm for ≤ `transfers.exact_max_members` (default 12, max 16) non-zero balances, deterministic greedy above, `minimal` flag in the result (§8, Q-SPL-2) |
-| F3 | open-fairshare percentage / shares: each part rounded, the **last** member takes the difference (can be off by several units, negative with bad weights); percentages are not checked to sum 100; equal leftovers follow input order | Largest-remainder rounding, weights validated (percentage = 10 000 bp exactly), ties by member id, result independent of input order (§7) |
+| F2 | "Minimise transfer count" is NP-hard in general (zero-sum partition); a greedy pass with ties by collection order is common | Exact algorithm for ≤ `transfers.exact_max_members` (default 12, max 16) non-zero balances, deterministic greedy above, `minimal` flag in the result (§8, Q-SPL-2) |
+| F3 | Common percentage / shares code: each part rounded, the **last** member takes the difference (can be off by several units, negative with bad weights); percentages are not checked to sum 100; equal leftovers follow input order | Largest-remainder rounding, weights validated (percentage = 10 000 bp exactly), ties by member id, result independent of input order (§7) |
 | F4 | "Stable order of ID" (P-04) depends on how ids are written: a host may store UUIDs as `BINARY(16)`; the bundle sees strings | Member refs are exact strings (REQ-SEC-006); order = byte order of the ref; docs require the canonical lowercase hyphenated UUID, whose byte order equals the `BINARY(16)` order (§5.1, Q-SPL-5) |
 | F5 | "No silent edit after settlement" vs a host API `PUT /expenses/{id}` with `If-Match` | PUT maps to `correctExpense(expectedRevision)` creating a revision; the old revision stays readable; a correction after a later settlement needs `SPLIT_EXPENSE_CORRECT_SETTLED` (Q-SPL-4) |
 | F6 | Idempotency (Q-06, P-05) must hold even when the retry arrives after the pending amount is already 0 | The idempotency record is written in the **same transaction** as the settlement and checked **first** under the ledger lock; replay returns the stored result before any business check (§9.3) |
 | F7 | Erasing a member must not break the ledger (shared entries needed to balance the ledger are anonymised, not deleted) | Facts reference the bundle's internal member id, never the host ref; erasure swaps the host ref for a pseudonym and drops the label; amounts untouched (§13) |
 | F8 | A host purge (e.g. 30 days after a plan ends) must remove the whole ledger, possibly thousands of rows | `purgeLedger()` deletes in keyset chunks of 500, one write unit each, ledger row last; resumable (§9.4) |
-| F9 | open-fairshare parses amounts with `(int) round((float) $x * 100)` and assumes 2 decimals for every currency | `MinorAmountParser` (string → int, locale decimal separator, exponent of the ledger currency, no float) shipped in Domain (§6) |
+| F9 | Common code parses amounts with `(int) round((float) $x * 100)` and assumes 2 decimals for every currency | `MinorAmountParser` (string → int, locale decimal separator, exponent of the ledger currency, no float) shipped in Domain (§6) |
 | F10 | The first consumer's API had no endpoint to void a mistaken settlement, and balances carried no revision / ETag | Bundle offers `voidSettlement` and a ledger revision (§19) |
 
 ## 1. Purpose and non-goals
 
 **Purpose.** Give any Symfony app the accounting core of "who paid what, who owes whom": record shared expenses,
 split them exactly, show balances and a short list of transfers, and record payments made elsewhere, with correct
-results under concurrent requests and retries. First hosts: a DDD app on MySQL 9.7 and open-fairshare (standard
+results under concurrent requests and retries. First hosts: a DDD app on MySQL 9.7 and the second consumer app (standard
 Symfony, MySQL).
 
 **Non-goals (0.x):**
@@ -152,7 +152,7 @@ Symfony, MySQL).
 ## 3. Shape
 
 ```
-                                Host (DDD app, open-fairshare, any Symfony app)
+                                Host (DDD app, standard Symfony app, any Symfony app)
   ports (host implements / may replace) ───────────────────────────────────────────────────────────
   SplitKitAccessCheckerInterface · SplitActorResolverInterface · SplitAuditSinkInterface
   CurrencyExponentProviderInterface · SplitKitConfigProviderInterface
@@ -203,7 +203,7 @@ src/Resources/{config,views,translations}/
 
 | VO | Rule |
 |---|---|
-| `LedgerRef` | Host id of the ledger (a plan UUID, an open-fairshare group id). 1–128 bytes, valid UTF-8, no control / format chars (ZWSP, BOM, bidi), no edge whitespace / NBSP; compared with `===`; unique per bundle install |
+| `LedgerRef` | Host id of the ledger (a plan UUID, an expense group id). 1–128 bytes, valid UTF-8, no control / format chars (ZWSP, BOM, bidi), no edge whitespace / NBSP; compared with `===`; unique per bundle install |
 | `MemberRef` | Host id of a member (account / membership UUID). Same rules as `LedgerRef`. Docs: hosts with UUIDs pass the canonical lowercase hyphenated form (F4) |
 | `ActorRef` | Who performs an operation; same rules; `system` reserved for console without `--actor` |
 | `LedgerId`, `MemberId`, `ExpenseId`, `SettlementId` | Bundle UUID v7 (internal ids; returned to the host, usable in URLs) |
@@ -527,7 +527,7 @@ granted by default, event dispatched with `Channel::Console`, writing commands r
 `ExpenseCorrectedEvent` (old and new revision), `ExpenseVoidedEvent`, `SettlementRecordedEvent`,
 `SettlementVoidedEvent`, `LedgerBalancesChangedEvent` (ledger ref, revision, member refs whose net changed). All
 carry ledger ref, revision, actor ref, channel, occurred-at; never labels or notes. Not dispatched on replay or
-rollback. Hosts use them for realtime and push (open-fairshare Mercure / Web Push).
+rollback. Hosts use them for realtime and push (for example Mercure / Web Push).
 
 ### 12.2 Expense history
 
@@ -572,7 +572,7 @@ labels, notes or member labels in audit context (amounts and ids only).
 
 ## 14. Optional UI (0.2.0; UiKit + FormKit, REQ-UI-001 / 003, REQ-DEMO-014 / 015)
 
-Mounted by the host under its own path with `{ledgerRef}` (e.g. `/plans/{planId}/expenses`, open-fairshare
+Mounted by the host under its own path with `{ledgerRef}` (e.g. `/plans/{planId}/expenses` or
 `/groups/{id}/split`); route names `nowo_split_kit_*`; container parameter `nowo_split_kit.ui_paths`.
 
 | Route (under the mount) | Page |
@@ -657,7 +657,7 @@ env-only / compile-time.
 
 ## 18. Standard vs DDD host (REQ-ARCH-001)
 
-| Topic | Standard Symfony host (open-fairshare) | DDD / hexagonal host |
+| Topic | Standard Symfony host | DDD / hexagonal host |
 |---|---|---|
 | Calls | Controllers call `SplitOperations`, or use the 0.2 UI / API | The host's Expenses Application layer calls `SplitOperations` behind its own `PlanLedgerPort`; domain free of the bundle |
 | Ids | Entity ids as refs | Plan UUID = `LedgerRef`, membership / account UUID = `MemberRef` (canonical lowercase) |
@@ -677,12 +677,10 @@ its own adapter calling the Application layer (the bundle API is not mounted); `
 `expectedRevision`; `Idempotency-Key` ⇒ settlement key. P-04 and P-05 map to the bundle's golden vectors and
 two-connection tests; the host keeps its own HTTP tests.
 
-**open-fairshare.** Could replace `ExpenseSplitter`, `BalanceCalculator`, `ExpenseShare`, the settlement rules of
-`SettlementController` (float parsing, no cap, no idempotency, no lock, hard delete) and in-place expense edits. One
-ledger per `ExpenseGroup` (ref = group id, currency of the group with its real exponent), members = `GroupMember`
-ids, label from the encrypted display name kept host-side (`label` NULL in the bundle if the host prefers its
-encrypted copy). Migration: an import operation (0.3.0) writes historical expenses as **exact** splits with the stored
-`owedCents`, so balances stay identical to the cent, then a `verify`. Receipts, categories, Mercure and push stay in
+**Second consumer app.** Standard Symfony sketch: one ledger per expense group (ref = group id, currency of the group
+with its real exponent), members = the host's membership ids; the label may stay host-side (`label` NULL in the
+bundle). Migration: an import operation (0.3.0) writes historical expenses as **exact** splits with the stored
+per-member amounts, so balances stay identical to the cent, then a `verify`. Receipts, categories and realtime stay in
 the app, driven by bundle events.
 
 ## 20. Phases
@@ -692,9 +690,9 @@ the app, driven by bundle events.
 | S0 scaffold | `main`, no tag | Composer, Docker (MySQL 8.4 + 9.x, MariaDB 11.4, PostgreSQL 17), Makefile + release-check, CI SF 7.4 / 8.1 / 8.2 × DBs × DBAL 3/4, PHPStan max, Igor, Rector, PER-CS, Deptrac, coverage 100 %, Spec Kit baseline, Flex recipe, strict config | — |
 | **A: core** | **0.1.0** | §5–§13, §16–§18: splitter, balances, transfer planner, parser, operations, locking, idempotency, storage + mapping, access port + voter + event, audit + AuditKit / CurrencyKit bridges, erasure / purge / verify, console, contract test kit, minimal demo (UiKit page listing balances), 7 locales | **Immediate** (money, permissions, concurrency) |
 | **B: UI + API** | **0.2.0** | §14 pages, §15 API + OpenAPI, e2e Playwright, WebP screenshots | **Immediate** (new write surface) |
-| C | 0.3.0 | Import operation for existing ledgers (open-fairshare), categories (`category` key), `redactText` UI, CSV export of a ledger | Batched |
+| C | 0.3.0 | Import operation for existing ledgers (the second consumer app), categories (`category` key), `redactText` UI, CSV export of a ledger | Batched |
 | Later | 0.4+ | Multi-currency ledgers (per-expense currency + fixed rate), recurring expenses, itemised receipts, CurrencyKit display totals | Immediate (money) |
-| 1.0.0 | after the first consumer's integration and the open-fairshare migration | `bundle-req-audit` 100 %, SEC-004 | Immediate |
+| 1.0.0 | after the first consumer's integration and the second consumer app migration | `bundle-req-audit` 100 %, SEC-004 | Immediate |
 
 The first consumer can integrate on 0.1.0.
 
@@ -764,7 +762,7 @@ Recorded 2026-12-13 (the owner accepted every recommended option).
 | Q-SPL-8 | Bundle-owned DBAL tables, read-only Doctrine mapping (attribute default, XML for DDD) |
 | Q-SPL-9 | Percentages in basis points, Σ = 10 000, largest remainder |
 | Q-SPL-10 | Erasure pseudonymises (ref, actor refs), removes the label and the idempotency rows; amounts and shared free text kept, `redactText` separate |
-| Q-SPL-11 | open-fairshare import in 0.3.0, after the first consumer runs on 0.2.0 |
+| Q-SPL-11 | Import for the second consumer app in 0.3.0, after the first consumer runs on 0.2.0 |
 | Q-SPL-12 | Repository created; Packagist registered by the owner before the first tag |
 
 ### 0.1.0 deviations from this contract
