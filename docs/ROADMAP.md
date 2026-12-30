@@ -37,7 +37,7 @@ concurrency).
 
 ## 0.3.0
 
-- Import operation for existing ledgers (open-fairshare migration): historical expenses written as exact splits so
+- Import operation for existing ledgers (second consumer migration): historical expenses written as exact splits so
   balances stay identical to the cent, then `verify`.
 - Expense categories (`category` key), a `redactText` UI, CSV export of a ledger.
 
@@ -57,5 +57,5 @@ Found while building `demo/symfony8`; to decide with 0.2.0 (the pages need them 
 
 ## Road to 1.0.0
 
-After the first consumer app and the open-fairshare migration run on it: `bundle-req-audit` 100 %,
+After the first consumer app and the second consumer migration run on it: `bundle-req-audit` 100 %,
 REQ-SEC-004 audit, public API frozen.
